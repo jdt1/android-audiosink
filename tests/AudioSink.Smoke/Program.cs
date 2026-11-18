@@ -27,19 +27,22 @@ class Smoke
             using var bitmap = new Bitmap(form.Width,form.Height); form.DrawToBitmap(bitmap,new Rectangle(0,0,form.Width,form.Height));
             bitmap.Save(args[1],System.Drawing.Imaging.ImageFormat.Png); form.Close(); return 0;
         }
-        if (args[0] == "--tone")
+        if (args[0] is "--tone" or "--monitor-tone")
         {
             using var socket = new UdpClient(); socket.Connect(args[1],40100);
-            using var codec = new PacketCodec(args[2]);
+            using var codec = new PacketCodec(args[2] == "-" ? Environment.GetEnvironmentVariable("AUDIOSINK_TEST_KEY") ?? throw new ArgumentException("Set AUDIOSINK_TEST_KEY") : args[2]);
             var clock = System.Diagnostics.Stopwatch.StartNew();
             int frames = int.Parse(args[3]) * 200; long sample=0;
             for (int packet=0;packet<frames;packet++)
             {
                 var pcm=new byte[960];
                 for (int i=0;i<240;i++) {
-                    short value=(short)(Math.Sin(sample++ * 2 * Math.PI * 440 / 48000) * 1000);
-                    BinaryPrimitives.WriteInt16LittleEndian(pcm.AsSpan(i*4,2),value);
-                    BinaryPrimitives.WriteInt16LittleEndian(pcm.AsSpan(i*4+2,2),value);
+                    double time=sample++/48000.0;
+                    bool envelope=args[0]=="--monitor-tone";
+                    double left=envelope ? 0.15+0.85*Math.Pow(Math.Sin(time*Math.PI*1.7),4) : 1;
+                    double right=envelope ? 0.15+0.85*Math.Pow(Math.Sin(time*Math.PI*2.3+0.8),4) : 1;
+                    BinaryPrimitives.WriteInt16LittleEndian(pcm.AsSpan(i*4,2),(short)(Math.Sin(time*2*Math.PI*440)*1000*left));
+                    BinaryPrimitives.WriteInt16LittleEndian(pcm.AsSpan(i*4+2,2),(short)(Math.Sin(time*2*Math.PI*(envelope?660:440))*1000*right));
                 }
                 await socket.SendAsync(codec.Encode(pcm));
                 // Windows timer granularity may exceed 5 ms. Catch up to elapsed time
@@ -73,6 +76,24 @@ class Smoke
             output.Stop(); if(audible<100 || sender.Error!=null) throw new Exception("No sustained audio captured: "+sender.Status);
             Console.WriteLine($"PASS: WASAPI render -> loopback -> encrypted UDP -> decryption: {count} packets, {audible} non-silent. Source: {source.Name}"); return 0;
         }
-        throw new ArgumentException("Use --list, --capture-smoke [output name], --tone host key seconds, or --screenshot path.");
+        if (args[0] == "--stream-smoke")
+        {
+            string key=Environment.GetEnvironmentVariable("AUDIOSINK_TEST_KEY") ?? throw new ArgumentException("Set AUDIOSINK_TEST_KEY");
+            string match=args.Length>3 ? args[3] : "Steam Streaming Speakers";
+            var source=AudioSender.Sources().First(s=>s.Loopback && s.Name.Contains(match,StringComparison.OrdinalIgnoreCase));
+            await using var sender=new AudioSender(); sender.Start(source,args[1],key);
+            using var enumerator=new MMDeviceEnumerator(); using var device=enumerator.GetDevice(source.Id);
+            using var output=new WasapiOut(device,AudioClientShareMode.Shared,false,40);
+            var signal=new SignalGenerator(48000,2) { Gain=0.05, Frequency=440, Type=SignalGeneratorType.Sin };
+            output.Init(signal.ToWaveProvider()); output.Play();
+            Console.WriteLine("Playing a quiet 440 Hz tone through "+source.Name+" to the receiver. This does not confirm audible output.");
+            for(int seconds=0;seconds<int.Parse(args[2]);seconds++) {
+                await Task.Delay(1000);
+                if(sender.Error!=null) throw new Exception(sender.Error);
+                if(seconds%10==9) Console.WriteLine(sender.Status);
+            }
+            output.Stop(); Console.WriteLine("Finished. "+sender.Status); return 0;
+        }
+        throw new ArgumentException("Use --list, --capture-smoke [output name], --stream-smoke host seconds [output name], --tone/--monitor-tone host key-or-dash seconds, or --screenshot path.");
     }
 }

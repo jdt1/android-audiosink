@@ -54,6 +54,7 @@ public class AudioTests {
         try {
             Future<byte[]> next=pool.submit(b::take);
             assertThrows(TimeoutException.class,() -> next.get(30,TimeUnit.MILLISECONDS));
+            assertEquals(1,b.rebuffers);
             b.offer(1,pcm(2)); assertEquals(1,b.late);
             b.offer(3,pcm(3)); b.offer(4,pcm(4)); assertEquals(3,next.get(1,TimeUnit.SECONDS)[0]);
         } finally { pool.shutdownNow(); }

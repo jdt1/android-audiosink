@@ -32,8 +32,8 @@ See [VB-Audio's licensing page](https://vb-audio.com/Services/licensing.htm).
    to the browser/file manager when Android asks.
 2. Open **Audio Sink** and allow notifications so the playback controls remain visible.
 3. Connect to the same LAN as Windows. Prefer a reliable 5 GHz Wi-Fi connection when available.
-4. Choose **80 ms — music / Wi-Fi**. Tap **Start listening** while the app is visible.
-5. Copy the phone IP address and 32-character pairing key into the Windows app.
+4. Choose **80 ms**. Tap **Start listening** while the app is visible.
+5. Open **Connection**. Copy the phone IP address and 32-character pairing key into the Windows app.
    When multiple addresses appear, use the address on the same LAN as the PC.
 6. Leave the receiver running. It uses the current Android media output, such as the
    phone speaker or wired headphones. Bluetooth adds its own delay.
@@ -46,6 +46,30 @@ Calls or another app taking audio focus stop this prototype; tap Start to resume
 If Samsung suspends playback with the screen off, inspect the app's battery setting
 and remove it from Sleeping/Deep sleeping apps. Exact Samsung menus and battery
 behaviour must be verified on the A32; no phone settings have been changed by this project.
+
+## Monitor
+
+The green L and amber R traces are actual stereo PCM envelopes before receiver gain.
+The waveform automatically scales vertically for visibility; the dBFS peak meters
+remain absolute. The cursor follows Android's playback head. History spans exactly
+one second; the future window is twice the selected network target (80 ms target
+means +160 ms). Future waveform represents audio already written to Android, not
+packets still waiting in the network queue.
+
+- **NETWORK / ANDROID**: currently queued milliseconds, not measured end-to-end delay.
+- **XRUN**: Android output-buffer underrun occurrences, including deliberate sender stops.
+- **LOST / LATE / TRIM**: missing packet slots replaced with silence, stale/duplicate packets,
+  and excess backlog discarded to bound delay. Counts are packets, each representing 5 ms.
+- **RX / REJECT / REBUF**: accepted packets, rejected authentication/session packets,
+  and times an already primed network queue emptied and needed to prebuffer again.
+  REBUF can rise during normal flow while Android still has queued audio; it is not a dropout counter.
+- **pkt/s / Mbit/s UDP**: accepted packet rate and UDP payload bitrate over about one second;
+  IP, UDP and link-layer overhead are excluded. Typical continuous PCM is 200 pkt/s, 1.59 Mbit/s.
+- **TARGET / OUT CAP**: chosen network target and Android's actual output-buffer capacity.
+
+Counters reset when listening restarts. The sample peak window is 100 ms with 2 ms
+envelope resolution. Neither auto-scaled waveform height nor receiver gain changes
+the pre-fader dBFS reading. Gain is shown in dB; Android media volume is independent.
 
 ## Windows sender
 

@@ -61,8 +61,19 @@ To send a test tone directly to a listening receiver:
 dotnet run --project tests/AudioSink.Smoke -c Release -- --tone PHONE_IP PAIRING_KEY 15
 ```
 
-The key is passed on the command line only in this developer tool. The normal UI does
-not expose it as a process argument. Do not commit live keys or logs containing them.
+For a physical-device test through the production Windows capture/sender, set
+`AUDIOSINK_TEST_KEY` in the process environment and run:
+
+```powershell
+dotnet run --project tests/AudioSink.Smoke -c Release -- --stream-smoke PHONE_IP 150 "Steam Streaming Speakers"
+```
+
+This plays a quiet 440 Hz test tone into the named Windows render endpoint, captures
+it through WASAPI and sends it to the real phone over LAN. It does not change the
+Windows default output. Check the phone's counters and AudioTrack state separately;
+ask a listener to confirm audible quality. Remove the environment variable after testing.
+`--tone PHONE_IP - 15` also reads `AUDIOSINK_TEST_KEY` instead of a command-line key.
+Do not commit live keys, UI dumps containing them or other private device data.
 
 ## Runtime acceptance checklist
 
@@ -84,3 +95,24 @@ the ZIP, debug APK and `SHA256SUMS.txt` to `_local/release/`. Release APKs use t
 local Android debug key at this stage; CI debug APKs may use a different key and
 cannot necessarily update a previously installed release without uninstalling it.
 Stable release signing is still to be configured.
+
+## Receiver monitor
+
+`WaveformHistory` holds 1,024 stereo min/max bins of 96 frames each (2 ms).
+The audio thread appends only bytes accepted by AudioTrack. The UI copies bounded
+arrays, draws batched line segments and polls at 20 Hz only while visible. No audio
+recording, bitmap generation or UI work runs on the audio thread. Min/max copy and
+append use short synchronized sections; memory use does not grow with stream duration.
+
+`PlaybackMonitor` reads the unsigned AudioTrack playback head, handles 32-bit wrap,
+and subtracts it from successfully written frames to estimate Android's queue.
+Network packets are counted separately. One in-flight 5 ms write can be outside both
+queue counts. Track detach is synchronized with UI reads before releasing AudioTrack.
+The head is not a measured acoustic/DAC timestamp; see the official
+[AudioTrack reference](https://developer.android.com/reference/android/media/AudioTrack).
+The spectrum-like envelope is a waveform, not an FFT or loudness measurement.
+
+For distinct stereo envelopes in a visual smoke test, use `--monitor-tone HOST - 45`
+with `AUDIOSINK_TEST_KEY` set. This sends quiet, smoothly modulated 440/660 Hz channels
+directly over UDP. It tests receiver rendering; `--stream-smoke` separately exercises
+the production Windows WASAPI capture and sender.
