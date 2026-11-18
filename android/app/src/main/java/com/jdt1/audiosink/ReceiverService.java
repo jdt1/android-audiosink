@@ -1,0 +1,124 @@
+package com.jdt1.audiosink;
+
+import android.app.*;
+import android.content.*;
+import android.media.*;
+import android.net.wifi.WifiManager;
+import android.os.*;
+import java.net.*;
+
+public class ReceiverService extends Service {
+    public static volatile boolean running;
+    public static volatile String status = "Stopped", stats = "";
+    public static volatile float volume = 0.5f;
+    private volatile boolean stopping;
+    private DatagramSocket socket;
+    private Thread receiver, player;
+    private JitterBuffer jitter;
+    private PowerManager.WakeLock wakeLock;
+    private WifiManager.WifiLock wifiLock;
+    private AudioManager audioManager;
+    private AudioFocusRequest focus;
+
+    @android.annotation.SuppressLint("WakelockTimeout") // Lifetime is the visible, user-started foreground playback service; released in onDestroy.
+    @Override public int onStartCommand(Intent intent,int flags,int startId) {
+        if (intent != null && "stop".equals(intent.getAction())) { stopSelf(); return START_NOT_STICKY; }
+        if (running) return START_NOT_STICKY;
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        manager.createNotificationChannel(new NotificationChannel("audio","Audio playback",NotificationManager.IMPORTANCE_LOW));
+        PendingIntent open = PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent stop = PendingIntent.getService(this,1,new Intent(this,ReceiverService.class).setAction("stop"),PendingIntent.FLAG_IMMUTABLE);
+        startForeground(1,new Notification.Builder(this,"audio").setContentTitle("Audio Sink")
+            .setContentText("Listening for paired Windows audio").setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentIntent(open).addAction(new Notification.Action.Builder(null,"Stop",stop).build()).setOngoing(true).build());
+        stopping = false; running = true; status = "Starting receiver";
+        jitter = new JitterBuffer(intent == null ? 16 : intent.getIntExtra("buffer",16));
+        AudioAttributes attrs = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build();
+        audioManager = getSystemService(AudioManager.class);
+        focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(attrs)
+            .setOnAudioFocusChangeListener(change -> {
+                if (change < 0) { status = "Stopped: another app needs audio. Tap Start to resume."; stopSelf(); }
+            }).build();
+        if (audioManager.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+            status = "Audio focus unavailable. Tap Start to retry."; stopSelf(); return START_NOT_STICKY;
+        }
+        wakeLock = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"audiosink:playback"); wakeLock.acquire();
+        WifiManager wifi = (WifiManager)getApplicationContext().getSystemService(WIFI_SERVICE);
+        if (wifi != null) { wifiLock = wifi.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF,"audiosink:wifi"); wifiLock.acquire(); }
+        receiver = new Thread(this::receive,"audio-network"); receiver.start();
+        player = new Thread(() -> play(attrs),"audio-playback"); player.start();
+        return START_NOT_STICKY;
+    }
+    private void receive() {
+        long activeSession = 0, lastReceived = 0, received = 0, rejected = 0;
+        SocketAddress peer = null;
+        try (DatagramSocket udp = new DatagramSocket(40100)) {
+            socket = udp;
+            if (stopping) return;
+            udp.setSoTimeout(500); udp.setReceiveBufferSize(PacketCodec.PACKET_BYTES * 64);
+            PacketCodec codec = new PacketCodec(MainActivity.pairingKey(this));
+            byte[] data = new byte[2048];
+            status = "Listening on UDP 40100";
+            while (!stopping) {
+                DatagramPacket packet = new DatagramPacket(data,data.length);
+                try { udp.receive(packet); }
+                catch (SocketTimeoutException e) {
+                    if (SystemClock.elapsedRealtime()-lastReceived > 2000) status="Waiting for Windows audio";
+                    stats = "Packets: " + received + " | rejected: " + rejected + "\n" + jitter.statistics();
+                    continue;
+                }
+                PacketCodec.Frame frame;
+                try { frame = codec.decode(data,packet.getLength()); }
+                catch (Exception invalid) { rejected++; continue; }
+                long now = SystemClock.elapsedRealtime();
+                if (peer == null || (frame.session() != activeSession && now-lastReceived > 2000)) {
+                    peer = packet.getSocketAddress(); activeSession = frame.session(); jitter.reset();
+                }
+                if (!peer.equals(packet.getSocketAddress()) || activeSession != frame.session()) { rejected++; continue; }
+                lastReceived = now; jitter.offer(frame.sequence(),frame.pcm()); received++;
+                if (received % 100 == 0) {
+                    status = "Receiving from " + packet.getAddress().getHostAddress();
+                    stats = "Packets: " + received + " | rejected: " + rejected + "\n" + jitter.statistics();
+                }
+            }
+        } catch (Exception e) { if (!stopping) fail("Network",e); }
+    }
+    private void play(AudioAttributes attrs) {
+        android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO);
+        AudioTrack track = null;
+        try {
+            int min = AudioTrack.getMinBufferSize(48000,AudioFormat.CHANNEL_OUT_STEREO,AudioFormat.ENCODING_PCM_16BIT);
+            track = new AudioTrack.Builder().setAudioAttributes(attrs)
+                .setAudioFormat(new AudioFormat.Builder().setSampleRate(48000).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
+                .setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(Math.max(min,PacketCodec.PCM_BYTES*4))
+                .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY).build();
+            if (track.getState() != AudioTrack.STATE_INITIALIZED) throw new IllegalStateException("Audio output could not be opened");
+            boolean started = false;
+            while (!stopping) {
+                byte[] pcm = jitter.take(); track.setVolume(volume);
+                int offset = 0;
+                while (offset < pcm.length && !stopping) {
+                    int written = track.write(pcm,offset,pcm.length-offset,AudioTrack.WRITE_BLOCKING);
+                    if (written <= 0) throw new IllegalStateException("AudioTrack write failed: " + written);
+                    offset += written;
+                }
+                if (!started) { track.play(); started = true; }
+            }
+        } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+        catch (Exception e) { if (!stopping) fail("Playback",e); }
+        finally { if (track != null) { track.pause(); track.flush(); track.release(); } }
+    }
+    private void fail(String stage,Exception e) { status = stage + ": " + e.getMessage(); stopSelf(); }
+    @Override public void onDestroy() {
+        stopping = true;
+        if (socket != null) socket.close();
+        if (receiver != null) receiver.interrupt();
+        if (player != null) player.interrupt();
+        if (focus != null && audioManager != null) audioManager.abandonAudioFocusRequest(focus);
+        if (wifiLock != null && wifiLock.isHeld()) wifiLock.release();
+        if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
+        running = false; if (status.startsWith("Receiving") || status.startsWith("Listening") || status.startsWith("Waiting")) status="Stopped";
+        stopForeground(STOP_FOREGROUND_REMOVE); super.onDestroy();
+    }
+    @Override public IBinder onBind(Intent intent) { return null; }
+}

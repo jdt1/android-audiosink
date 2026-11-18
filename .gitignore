@@ -1,0 +1,13 @@
+_local/
+.venv/
+.idea/
+.vs/
+**/bin/
+**/obj/
+**/build/
+**/.gradle/
+**/local.properties
+*.user
+*.keystore
+*.jks
+.DS_Store
