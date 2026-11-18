@@ -14,6 +14,7 @@ public class ReceiverService extends Service {
     public static volatile PlaybackMonitor monitor;
     private PlaybackMonitor telemetry;
     private volatile boolean stopping;
+    private volatile boolean audioReady;
     private DatagramSocket socket;
     private Thread receiver, player;
     private JitterBuffer jitter;
@@ -60,6 +61,11 @@ public class ReceiverService extends Service {
             if (stopping) return;
             udp.setSoTimeout(500); udp.setReceiveBufferSize(PacketCodec.PACKET_BYTES * 64);
             PacketCodec codec = new PacketCodec(MainActivity.pairingKey(this));
+            ControlCodec control = new ControlCodec(MainActivity.pairingKey(this));
+            var prefs = getSharedPreferences("pairing",MODE_PRIVATE);
+            String deviceId = prefs.getString("device-id",null);
+            if (deviceId == null) { deviceId=java.util.UUID.randomUUID().toString(); prefs.edit().putString("device-id",deviceId).apply(); }
+            java.util.UUID identity = java.util.UUID.fromString(deviceId);
             byte[] data = new byte[2048];
             status = "Listening on UDP 40100";
             while (!stopping) {
@@ -71,6 +77,14 @@ public class ReceiverService extends Service {
                     continue;
                 }
                 PacketCodec.Frame frame;
+                if (ControlCodec.isControl(data,packet.getLength())) {
+                    byte[] nonce=control.challenge(data,packet.getLength());
+                    if (nonce!=null) {
+                        byte[] reply=control.reply(nonce,identity,Build.MANUFACTURER+" "+Build.MODEL,audioReady && !stopping);
+                        udp.send(new DatagramPacket(reply,reply.length,packet.getSocketAddress()));
+                    }
+                    continue;
+                }
                 try { frame = codec.decode(data,packet.getLength()); }
                 catch (Exception invalid) { telemetry.rejected=++rejected; continue; }
                 long now = SystemClock.elapsedRealtime();
@@ -98,6 +112,7 @@ public class ReceiverService extends Service {
                 .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY).build();
             if (track.getState() != AudioTrack.STATE_INITIALIZED) throw new IllegalStateException("Audio output could not be opened");
             telemetry.attach(track);
+            audioReady = true;
             boolean started = false;
             while (!stopping) {
                 byte[] pcm = jitter.take(); track.setVolume(volume);
@@ -112,7 +127,7 @@ public class ReceiverService extends Service {
             }
         } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
         catch (Exception e) { if (!stopping) fail("Playback",e); }
-        finally { telemetry.detach(); if (track != null) { track.pause(); track.flush(); track.release(); } }
+        finally { audioReady=false; telemetry.detach(); if (track != null) { track.pause(); track.flush(); track.release(); } }
     }
     private void fail(String stage,Exception e) { status = stage + ": " + e.getMessage(); stopSelf(); }
     @Override public void onDestroy() {
