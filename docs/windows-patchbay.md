@@ -62,7 +62,9 @@ together. Outputs normally show Windows' driver suffix after the phone name.
 Ordinary shared-mode WASAPI, MME and DirectSound playback uses the Windows mixer.
 Apps pinned to another output still need that setting changed. Native ASIO,
 exclusive-mode capture and protected audio are not guaranteed. An app may need to
-reopen its audio device after a disconnect. The tool does not force the global
+reopen or reselect its audio device after a disconnect: Windows can assign a new
+MMDevice endpoint ID when a removed PnP instance is recreated. This prototype does
+not guarantee persistent per-application routing across reconnects. The tool does not force the global
 default to a phone or automatically switch applications between phones.
 
 The endpoint rename uses Windows' internal `IPolicyConfig` interface, tested on
