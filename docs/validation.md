@@ -1,5 +1,40 @@
 # Validation
 
+## Windows patchbay / 2026-11-18
+
+Validated in an isolated Windows worktree and the `audiosink_windows` Android 14
+AVD at `emulator-5582`. No physical phone was queried, changed or streamed to.
+
+- Two distinct temporary endpoints created with the existing Microsoft-signed
+  Steam Streaming Speakers driver, each named for its phone; both disappeared on disposal.
+- Windows sometimes automatically selects new endpoints. Creation now serializes
+  setup and restores the previous default roles only when Windows switched to the
+  newly-created device; unrelated current selections are left alone. The repeated
+  real-endpoint integration test confirmed that the existing default was preserved.
+- Actual WASAPI playback to a temporary endpoint was captured as nonzero PCM16,
+  48 kHz stereo. The installed Steam output was not modified.
+- Production Windows presence authenticated the actual Android service through
+  a localhost emulator relay. Wrong-key requests were rejected.
+- A production PhoneSession streamed a test tone through its Windows endpoint:
+  1,606 sent packets at the eight-second sample, zero sender queue drops.
+  A later Android UI sample showed 1,866 received, zero rejected, zero LOST,
+  zero XRUN and 9 trimmed packets. These short emulator measurements are not
+  a physical Wi-Fi or listening-quality guarantee.
+- Force-stopping the emulator app removed its Windows output in about 2.4 seconds.
+  Restarting and tapping Start listening recreated it automatically. Explicit
+  disconnect removed it again.
+- DPAPI key round-trip and JSON serialization checked: plaintext keys are excluded.
+- Abruptly killing a separate endpoint-owning test process triggered the production
+  watchdog; its endpoint was removed and no owned PnP devices remained.
+- 11 .NET unit tests and 14 Java unit tests passed; Android lint and APK assembly
+  passed. Windows self-contained x64 bundle built without warnings.
+- Windows UI rendered and inspected; pairing controls fit within the window.
+
+The clean-PC driver installer remains unfinished. No third-party driver is bundled.
+The new Windows patchbay needs the ASC1 Android extension, isolated for handoff
+to the agent working on the physical receiver. Existing v0.2 physical test evidence
+below applies to that earlier receiver, not this control extension.
+
 Date: 2026-11-18. Prototype v0.2.0-alpha.1; this file records observed results, not acceptance claims.
 
 | Check | Result |

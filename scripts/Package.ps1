@@ -1,4 +1,4 @@
-param([ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9.]+)?$')][string]$Version = '0.2.0-alpha.1')
+param([ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9.]+)?$')][string]$Version = '0.3.0-alpha.1')
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path $PSScriptRoot -Parent
 Push-Location $repoRoot
@@ -12,22 +12,25 @@ try {
     Copy-Item (Join-Path $dotnetRoot 'LICENSE.txt') _local/dist/windows/DOTNET-LICENSE.txt
     Copy-Item (Join-Path $dotnetRoot 'ThirdPartyNotices.txt') _local/dist/windows/DOTNET-ThirdPartyNotices.txt
     @'
-Audio Sink - Windows sender prototype
+Audio Sink - Windows patchbay prototype
 
-1. Install the Android APK and tap Start listening on the phone.
-2. Run AudioSink.Windows.exe from this extracted folder.
-3. Enter the phone IPv4 address and pairing key, select your audio source, then Start streaming.
+1. Use an Android build with ASC1 control support and tap Start listening.
+2. Run AudioSink.Windows.exe from this extracted folder and allow the administrator prompt.
+3. Enter the phone IPv4 address and pairing key, then Pair phone.
+4. Select Audio Sink - <phone name> in Windows sound settings.
 
-For a dedicated Windows output, install Virtual Audio Cable Lite (free for private home use),
-set its playback endpoint as the Windows default and capture its Input entry in the sender.
-Mirror output can test an existing output without a virtual cable.
+Requires the compatible Steam Streaming Speakers driver already installed on the PC.
+No driver is bundled. A clean-PC driver installer is not part of this prototype.
+Each connected phone gets its own output. Offline phones lose their output.
+Closing the window keeps streaming in the tray; use Quit and remove outputs to stop.
 
-Setup: https://github.com/jdt1/android-audiosink/blob/main/docs/setup.md
+Setup: see WINDOWS-PATCHBAY.md included in this folder.
 Downloads and limitations: https://github.com/jdt1/android-audiosink/releases
 
 This is an unsigned Windows prototype. The APK is debug-signed for sideloading.
 Keep all files in this folder together. No separate .NET installation is needed.
 '@ | Set-Content -Encoding utf8 _local/dist/windows/START-HERE.txt
+    Copy-Item docs/windows-patchbay.md _local/dist/windows/WINDOWS-PATCHBAY.md
     New-Item -ItemType Directory -Force _local/release | Out-Null
     $zip = "_local/release/audiosink-windows-x64-$Version.zip"
     $apk = "_local/release/audiosink-android-$Version.apk"

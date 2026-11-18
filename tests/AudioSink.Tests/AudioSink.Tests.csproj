@@ -6,5 +6,6 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.1" />
     <ProjectReference Include="../../windows/AudioSink.Core/AudioSink.Core.csproj" />
     <None Include="../fixtures/packet.hex" Link="packet.hex" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../fixtures/control-*.hex" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

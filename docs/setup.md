@@ -1,5 +1,9 @@
 # Setup
 
+For the current patchbay with saved pairings and temporary per-phone outputs, use
+[Windows phone outputs](windows-patchbay.md). The manual cable/sender instructions
+below describe the **v0.2 legacy release**; Android/monitor guidance still applies.
+
 ## Windows sound output
 
 1. Download **VAC Lite** from [Virtual Audio Cable](https://vac.muzychenko.net/en/download.htm).

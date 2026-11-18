@@ -23,7 +23,7 @@ class Smoke
         if (args[0] == "--screenshot")
         {
             ApplicationConfiguration.Initialize();
-            using var form = new MainForm(); form.StartPosition=FormStartPosition.Manual; form.Location=new Point(-32000,-32000); form.ShowInTaskbar=false; form.Show(); Application.DoEvents();
+            using var form = new MainForm(false); form.StartPosition=FormStartPosition.Manual; form.Location=new Point(-32000,-32000); form.ShowInTaskbar=false; form.Show(); Application.DoEvents();
             using var bitmap = new Bitmap(form.Width,form.Height); form.DrawToBitmap(bitmap,new Rectangle(0,0,form.Width,form.Height));
             bitmap.Save(args[1],System.Drawing.Imaging.ImageFormat.Png); form.Close(); return 0;
         }

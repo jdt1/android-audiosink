@@ -5,7 +5,7 @@
 ```mermaid
 flowchart LR
   Apps[Windows applications] --> Engine[Windows audio engine]
-  Engine --> Cable[Virtual audio cable]
+  Engine --> Cable[Per-phone virtual output]
   Cable --> Sender[WASAPI capture and AES-GCM sender]
   Sender -->|UDP over LAN| Receiver[Android receiver]
   Receiver --> Buffer[Bounded jitter buffer]
@@ -16,7 +16,8 @@ flowchart LR
 The Windows Forms application uses NAudio 2.2.1 for WASAPI capture and requests
 48 kHz stereo PCM16. Its bounded channel keeps network I/O off the capture callback.
 Packet counters advance before queue drops, so the receiver can detect lost audio.
-Output mirroring uses WASAPI loopback on the explicitly selected render endpoint.
+Each paired phone owns a WASAPI loopback sender on its temporary render endpoint.
+See [patchbay lifecycle and isolated emulator tests](windows-patchbay.md).
 
 Android uses Java, platform UI and AudioTrack; no UI framework dependency is needed.
 A user-started `mediaPlayback` foreground service owns the socket, playback thread,
@@ -33,10 +34,12 @@ compatibility testing; see [Microsoft's driver signing policy](https://learn.mic
 Run from the repository root:
 
 ```powershell
-dotnet run --project windows/AudioSink.Windows
+dotnet build windows/AudioSink.Windows -c Release
+./windows/AudioSink.Windows/bin/Release/net10.0-windows/AudioSink.Windows.exe
 dotnet test tests/AudioSink.Tests -c Release
 ./android/gradlew.bat -p android assembleDebug testDebugUnitTest lintDebug
 java scripts/GenerateProtocolVector.java
+python scripts/generate-control-vectors.py
 ```
 
 For Linux CI use `bash android/gradlew -p android …`. Java 17+ is needed to generate
