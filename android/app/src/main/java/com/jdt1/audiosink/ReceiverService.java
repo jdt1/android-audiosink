@@ -108,12 +108,16 @@ public class ReceiverService extends Service {
             int min = AudioTrack.getMinBufferSize(48000,AudioFormat.CHANNEL_OUT_STEREO,AudioFormat.ENCODING_PCM_16BIT);
             track = new AudioTrack.Builder().setAudioAttributes(attrs)
                 .setAudioFormat(new AudioFormat.Builder().setSampleRate(48000).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
-                .setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(Math.max(min,PacketCodec.PCM_BYTES*4))
-                .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY).build();
+                .setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(Math.max(min*2,PacketCodec.PCM_BYTES*16))
+                .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_NONE).build();
             if (track.getState() != AudioTrack.STATE_INITIALIZED) throw new IllegalStateException("Audio output could not be opened");
             telemetry.attach(track);
             audioReady = true;
             boolean started = false;
+            int primedFrames = 0;
+            // Leave room for one complete packet so a blocking prefill write cannot
+            // wait for playback that has not started yet. Music favors reserve over latency.
+            int startFrames = Math.max(240,track.getBufferSizeInFrames()-240);
             while (!stopping) {
                 byte[] pcm = jitter.take(); track.setVolume(volume);
                 int offset = 0;
@@ -123,7 +127,10 @@ public class ReceiverService extends Service {
                     telemetry.history.append(pcm,offset,written);
                     offset += written;
                 }
-                if (!started) { track.play(); started = true; }
+                if (!started) {
+                    primedFrames += offset/4;
+                    if (primedFrames>=startFrames) { track.play(); started = true; }
+                }
             }
         } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
         catch (Exception e) { if (!stopping) fail("Playback",e); }
@@ -142,4 +149,14 @@ public class ReceiverService extends Service {
         stopForeground(STOP_FOREGROUND_REMOVE); super.onDestroy();
     }
     @Override public IBinder onBind(Intent intent) { return null; }
+    @Override protected void dump(java.io.FileDescriptor fd,java.io.PrintWriter writer,String[] args) {
+        PlaybackMonitor current=telemetry;
+        if (current==null) { writer.println("AudioSink: no playback monitor"); return; }
+        PlaybackMonitor.Snapshot snapshot=new PlaybackMonitor.Snapshot();
+        current.sample(snapshot);
+        writer.println("AudioSink: running="+running+" ready="+audioReady+" playing="+snapshot.playing
+            +" packets="+snapshot.packets+" rejected="+snapshot.rejected+" underruns="+snapshot.underruns
+            +" lost="+snapshot.lost+" late="+snapshot.late+" trimmed="+snapshot.trimmed+" rebuffers="+snapshot.rebuffers
+            +" networkMs="+snapshot.networkMs+" outputMs="+snapshot.outputMs+" capacityMs="+snapshot.capacityMs);
+    }
 }

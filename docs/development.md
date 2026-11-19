@@ -36,6 +36,19 @@ full selected network target again. This prevents a normal gap between packets
 from repeatedly demanding 40/80/120 ms of new prebuffer. The wait releases the queue
 monitor, remains interruptible, and does not change its size bound or sequence checks.
 
+The receiver requests normal music playback rather than a low-latency fast track.
+Its AudioTrack buffer is twice Android's reported minimum, with a floor of sixteen
+5 ms packets. Playback starts after filling to within one packet of that buffer;
+the spare packet prevents a blocking write from deadlocking before `play()`.
+This deliberately adds startup/output buffering for music. The displayed queue is
+still measured from written frames and the playback head, not an acoustic latency claim.
+
+For counters without waking the phone, run
+`adb -s DEVICE shell dumpsys activity service com.jdt1.audiosink/.ReceiverService`.
+The service dump includes playback state, queue sizes and counters, with no key or
+audio contents. The physical acceptance runner samples it during screen-off playback
+and fails early if Android's underrun count rises during continuous test audio.
+
 The initial implementation uses an installed virtual cable rather than shipping
 a custom kernel driver. A custom endpoint would add WDK development, signing and
 compatibility testing; see [Microsoft's driver signing policy](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/kernel-mode-code-signing-policy--windows-vista-and-later-).

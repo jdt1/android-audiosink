@@ -129,7 +129,16 @@ internal static class PhysicalAcceptance
                     for (int elapsed = 0; elapsed < seconds; elapsed += 10) {
                         await Task.Delay(TimeSpan.FromSeconds(Math.Min(10, seconds - elapsed)));
                         Require(session.Connected && !session.Statistics.StartsWith("Send failed"), "stream active at " + Math.Min(elapsed + 10, seconds) + " seconds");
-                        if (elapsed % 60 == 0) Log("sender " + session.Statistics);
+                        if (elapsed % 60 == 0) {
+                            Log("sender " + session.Statistics);
+                            string diagnostics = Adb("shell", "dumpsys", "activity", "service", "com.jdt1.audiosink/.ReceiverService");
+                            string? counters = diagnostics.Split('\n').FirstOrDefault(line => line.Contains("AudioSink: running="));
+                            Require(counters != null, "screen-off receiver diagnostics available");
+                            Log(counters!.Trim());
+                            var underruns = Regex.Match(counters, @"underruns=([0-9]+)");
+                            Require(underruns.Success && long.Parse(underruns.Groups[1].Value) == initialUnderruns,
+                                "no new output underruns at " + Math.Min(elapsed + 10, seconds) + " seconds");
+                        }
                     }
                     Wake(); await Task.Delay(1500);
                     long final = Sample("after screen-off stream");
