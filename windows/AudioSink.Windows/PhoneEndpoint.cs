@@ -54,7 +54,9 @@ internal sealed class PhoneEndpoint : IDisposable
                 }
                 await Task.Delay(250,cancel);
             }
-            throw new TimeoutException("Windows did not activate the phone's audio output within 15 seconds.");
+            throw new TimeoutException(SystemInformation.TerminalServerSession
+                ? "Windows did not activate the phone output. In Remote Desktop, select 'Play on remote computer' for remote audio and reconnect, or run Audio Sink at the PC's local console."
+                : "Windows did not activate the phone's audio output within 15 seconds.");
         } catch { endpoint.Dispose(); throw; }
         finally {CreationLock.Release();}
     }

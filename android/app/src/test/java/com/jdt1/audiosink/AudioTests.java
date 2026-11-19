@@ -59,4 +59,27 @@ public class AudioTests {
             b.offer(3,pcm(3)); b.offer(4,pcm(4)); assertEquals(3,next.get(1,TimeUnit.SECONDS)[0]);
         } finally { pool.shutdownNow(); }
     }
+    @Test public void briefNetworkGapDoesNotDemandAnotherFullPrebuffer() throws Exception {
+        JitterBuffer b=new JitterBuffer(2,1000);
+        b.offer(0,pcm(1)); b.offer(1,pcm(2)); b.take(); b.take();
+        ExecutorService pool=Executors.newSingleThreadExecutor();
+        try {
+            Future<byte[]> next=pool.submit(b::take);
+            assertThrows(TimeoutException.class,() -> next.get(30,TimeUnit.MILLISECONDS));
+            b.offer(2,pcm(3));
+            assertEquals(3,next.get(1,TimeUnit.SECONDS)[0]);
+            assertEquals(0,b.rebuffers);
+        } finally { pool.shutdownNow(); }
+    }
+    @Test public void interruptionStopsARefillWait() throws Exception {
+        JitterBuffer b=new JitterBuffer(2,1000);
+        b.offer(0,pcm(1)); b.offer(1,pcm(2)); b.take(); b.take();
+        ExecutorService pool=Executors.newSingleThreadExecutor();
+        try {
+            Future<byte[]> next=pool.submit(b::take);
+            assertThrows(TimeoutException.class,() -> next.get(30,TimeUnit.MILLISECONDS));
+            assertTrue(next.cancel(true));
+        } finally { pool.shutdownNow(); }
+        assertTrue(pool.awaitTermination(1,TimeUnit.SECONDS));
+    }
 }

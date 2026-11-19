@@ -28,7 +28,10 @@ without packets from that session. It rejects malformed, unauthenticated, duplic
 and already-played packets. The reorder queue is bounded to the selected target
 plus eight packets, then trimmed toward the target. Gaps produce silence; starvation
 re-primes the buffer. Large sequence gaps skip forward instead of building seconds
-of silence. This is coarse clock drift correction, not asynchronous resampling.
+of silence. After playback is primed, an empty queue gets up to 20 ms for the next
+packet before starvation triggers a full prebuffer. This avoids treating ordinary
+packet spacing as a new buffering event. This is coarse clock drift correction,
+not asynchronous resampling; the wire format is unchanged.
 
 ## Security limits
 

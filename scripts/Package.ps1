@@ -19,6 +19,10 @@ Audio Sink - Windows patchbay prototype
 3. Enter the phone IPv4 address and pairing key, then Pair phone.
 4. Select Audio Sink - <phone name> in Windows sound settings.
 
+Optional local installation: run Install-Windows.ps1 from PowerShell. It creates
+desktop and Start menu shortcuts and preserves saved pairings. After reboot,
+open Audio Sink again; automatic startup is not enabled.
+
 Requires the compatible Steam Streaming Speakers driver already installed on the PC.
 No driver is bundled. A clean-PC driver installer is not part of this prototype.
 Each connected phone gets its own output. Offline phones lose their output.
@@ -31,6 +35,12 @@ This is an unsigned Windows prototype. The APK is debug-signed for sideloading.
 Keep all files in this folder together. No separate .NET installation is needed.
 '@ | Set-Content -Encoding utf8 _local/dist/windows/START-HERE.txt
     Copy-Item docs/windows-patchbay.md _local/dist/windows/WINDOWS-PATCHBAY.md
+    Copy-Item scripts/Install-Windows.ps1 _local/dist/windows/Install-Windows.ps1
+    $revision = git rev-parse HEAD
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot identify source revision' }
+    $sourceState = if (git status --porcelain) { 'uncommitted changes' } else { 'clean' }
+    @("Version: $Version", "Source commit: $revision", "Source state: $sourceState") |
+        Set-Content -Encoding utf8 _local/dist/windows/BUILD-INFO.txt
     New-Item -ItemType Directory -Force _local/release | Out-Null
     $zip = "_local/release/audiosink-windows-x64-$Version.zip"
     $apk = "_local/release/audiosink-android-$Version.apk"

@@ -1,46 +1,41 @@
-# Handoff: Windows patchbay and Android presence
+# Windows and Android integration
 
-Date: 2026-11-18. Windows work is isolated in branch
-`feature/windows-phone-outputs`, worktree `../android-audiosink-windows`.
-The physical phone is reserved for the other agent and was not touched by this work.
+Updated: 2026-11-19. The Windows patchbay branch includes the latest Android stereo
+monitor plus the ASC1 presence extension. No cherry-pick into a separate Android
+branch is needed. Both applications must come from the matching v0.3 bundle.
 
-## Android integration
+## Implementation
 
-Standalone Android integration commit: **`a6e3b0a`**. It can be cherry-picked
-without the Windows UI changes. Resolve any ReceiverService overlap by retaining
-both agents' lifecycle changes and the ASC1 handler described below.
+The receiver accepts authenticated ASC1 presence requests on UDP 40100, responds
+to the sender, and stores a persistent UUID in its private pairing preferences.
+`audioReady` is true after AudioTrack initialization and false when playback exits.
+Presence does not claim or reset the audio session. See [protocol](protocol.md#asc1-authenticated-presence).
 
-Only `ControlCodec.java`, its unit test, and a small `ReceiverService.java` patch
-are needed for the Windows tool. The UI, waveform, buffer target and audio format
-are unchanged. The version bump is provisional; reconcile it with any newer
-Android release rather than lowering a version code.
+The Windows patchbay creates per-phone outputs after authenticated presence, stores
+keys with DPAPI, removes offline outputs, and reconnects saved phones while running.
+A watchdog cleans up after abrupt manager-process termination. The existing Steam
+output and driver package are untouched.
 
-The receiver accepts authenticated ASC1 presence requests on its existing UDP
-40100 socket, responds to the sender address, and keeps a UUID in private pairing
-preferences. `audioReady` is true after AudioTrack initialization and false when
-the playback thread exits. Presence does not claim or reset the audio session.
-See [the exact wire format and independent fixtures](protocol.md#asc1-authenticated-presence).
+## Local installation and use
 
-Merge this extension into the other agent's Android branch before installing on
-the physical phone. The original v0.2 APK cannot pair with the new Windows patchbay.
-The other agent owns physical installation and listening validation. Do not
-overwrite their current APK or touch their ADB connection from this worktree.
+The self-contained Windows bundle and matching APK are in `_local/release/`, with
+SHA-256 checksums. `scripts/Install-Windows.ps1` installs a built bundle under
+`%LOCALAPPDATA%\JDT\AudioSink\app` and creates desktop and Start menu shortcuts.
+It requires the compatible Steam driver to be installed already.
 
-## Windows delivery
+After reboot, open **Audio Sink**, allow elevation, and tap **Start listening** on
+the phone. Saved pairings reconnect. Select **Audio Sink - Galaxy A32** in Windows
+or the application playing music. Closing the window keeps the patchbay in the
+tray; **Quit and remove outputs** stops it. Automatic startup is not enabled.
 
-The self-contained EXE is in `_local/dist/windows/AudioSink.Windows.exe`; the ZIP
-and emulator-tested debug APK are in `_local/release/`. Keep the extracted Windows
-folder together. The driver prerequisite is already present on this workstation.
-See [setup, limitations and test commands](windows-patchbay.md).
+## Validation and remaining limits
 
-The patchbay creates per-phone outputs only after authenticated presence, persists
-keys with DPAPI, removes offline outputs, reconnects saved devices, and runs in
-the system tray. Quit from the tray to stop and remove outputs. A watchdog cleans
-up after an abrupt manager-process exit. The existing Steam endpoint is untouched.
+See [validation](validation.md) for dated physical, emulator and build evidence,
+and [setup](windows-patchbay.md) for reproducible acceptance commands and RDP audio
+troubleshooting. The earlier restriction reserving the phone for separate development
+was superseded by the user's 2026-11-19 instruction to finish using this PC and phone.
 
-## Validation boundary
-
-Real Windows audio APIs and a dedicated Android 14 emulator were exercised.
-No physical-phone test belongs to this Windows change. Clean-PC driver setup,
-ASIO/exclusive/protected audio and long-session physical Wi-Fi quality remain
-outside the validated scope. See [validation](validation.md).
+A general clean-PC driver installer, stable release signing, measured acoustic
+latency, battery qualification, and exhaustive ASIO/exclusive/protected-audio
+compatibility remain outside this prototype. Synthetic audio and transport counters
+are not a new listening-quality assessment.

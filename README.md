@@ -16,8 +16,8 @@ temporary sound output. Initial target: Samsung Galaxy A32, primarily for music.
 ## Status
 
 **Windows patchbay prototype, v0.3.0-alpha.1.** Saved phone pairings, automatic
-reconnection and a separate output per online receiver. Requires the ASC1 Android
-extension; see [Windows patchbay setup](docs/windows-patchbay.md).
+reconnection and a separate output per online receiver. The Android build includes
+the matching ASC1 presence protocol and stereo monitor; see [Windows patchbay setup](docs/windows-patchbay.md).
 See [validation](docs/validation.md) for what was actually tested.
 Physical Galaxy A32 playback over Wi-Fi is confirmed. Long-session stability and end-to-end latency remain unmeasured.
 
@@ -42,7 +42,7 @@ Get the APK and self-contained Windows x64 ZIP from
 The APK is a debug-signed prototype for sideloading, not a Play Store release.
 
 1. Use the [patchbay setup guide](docs/windows-patchbay.md) and its driver prerequisites.
-2. Start listening on an Android build containing the ASC1 extension.
+2. Install the matching Android APK and tap **Start listening**.
 3. Run `AudioSink.Windows.exe` and allow the administrator prompt to manage outputs.
 4. Enter the phone IP/key from **Connection**, choose an optional name and **Pair phone**.
 5. Select **Audio Sink - <phone>** in Windows sound settings and play music.
@@ -50,8 +50,11 @@ The APK is a debug-signed prototype for sideloading, not a Play Store release.
 Close the window to keep streaming in the tray. Use **Quit and remove outputs**
 from the tray menu to stop. The v0.2 manual sender remains in Releases; its legacy
 VAC Lite workflow is in [setup](docs/setup.md). The v0.2 APK does not answer ASC1
-challenges. This branch's small Android extension must be merged with ongoing
-Android work before physical-phone use; Windows development did not touch that phone.
+challenges; update it to the matching v0.3 APK before pairing.
+
+For desktop and Start menu shortcuts, run the bundle's `Install-Windows.ps1`.
+After a reboot, open **Audio Sink** again and start listening on the phone.
+Saved pairings reconnect while the app runs; automatic startup is not enabled.
 
 ![Windows patchbay](docs/images/windows-patchbay.png)
 

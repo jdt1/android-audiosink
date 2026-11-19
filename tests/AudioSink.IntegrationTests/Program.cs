@@ -6,6 +6,11 @@ using System.Diagnostics;
 using System.Xml.Linq;
 using System.Text.RegularExpressions;
 
+if (args.Length > 0 && args[0] == "--physical") {
+    Environment.ExitCode = await PhysicalAcceptance.Run(args);
+    return;
+}
+
 // Separate process-death test. Its endpoint must be removed by the production watchdog.
 if(args.Length==3 && args[0]=="--crash-probe") {
     using var endpoint=await PhoneEndpoint.Create(Guid.Parse("dc6554b1-4197-4c77-8dc6-7767f58af103"),"Crash test",CancellationToken.None);

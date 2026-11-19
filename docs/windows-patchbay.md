@@ -24,6 +24,33 @@ Pairing keys are encrypted with Windows DPAPI for the current account. No live k
 are written to logs. The device identity is pinned, so a different receiver at the
 same IP is not silently accepted.
 
+### Install on this PC and restart after a reboot
+
+The bundle includes `Install-Windows.ps1`. Run it from PowerShell:
+
+```powershell
+powershell -NoProfile -File .\Install-Windows.ps1
+```
+
+It checks for the existing signed Steam driver, copies the bundle to
+`%LOCALAPPDATA%\JDT\AudioSink\app`, and creates desktop and Start menu shortcuts.
+It preserves saved pairings and does not install drivers or enable automatic startup.
+Quit the running patchbay from its tray menu before installing an update.
+
+After a PC reboot, open **Audio Sink** from either shortcut and allow its administrator
+prompt. Open Audio Sink on Android and tap **Start listening**. The saved phone
+reconnects automatically; choose its output again if the playing app lost its route.
+
+### Remote Desktop audio
+
+Remote Desktop can replace the local audio endpoints with **Remote Audio**. In that
+session the patchbay cannot use its physical-PC driver endpoints. Configure the RDP
+client's remote audio playback to **Play on remote computer**, then reconnect, or
+run from the PC's local console. Disconnecting RDP alone can leave the user session
+disconnected rather than attached to the console. No RDP policy is changed by Audio Sink.
+Microsoft documents the playback choices in
+[AudioRedirectionMode](https://learn.microsoft.com/en-us/windows/win32/termserv/imsrdpclientsecuredsettings-autoredirectionmode).
+
 ## Driver prerequisite
 
 This prototype reuses the **already installed, Microsoft-signed Steam Streaming
@@ -92,3 +119,20 @@ It changes only application-owned `ROOT\JDTAUDIOSINK\<32 hex digits>` devices.
 The integration runner binds localhost UDP 40103 as a test relay because emulator
 console redirection replies from a different ephemeral host port. This preserves
 the production client's connected-peer check instead of weakening it for the test.
+
+## Physical receiver acceptance
+
+The same runner has an explicit physical-device mode. Quit the patchbay first, install
+the matching APK, unlock the selected phone, and connect ADB to that device. Run elevated:
+
+```powershell
+AudioSink.IntegrationTests.exe --physical ADB_SERIAL PHONE_IPV4 600 C:\path\to\_local\physical.log
+```
+
+The duration is the screen-off streaming interval in seconds. The test sends a quiet
+synthetic tone through the real per-phone Windows output over LAN, checks authentication
+and defaults, tests silence/resume and three stop/reconnect cycles, and removes the
+test output. It leaves the phone listening. ADB only controls and reads the specified
+phone; audio does not travel through ADB. Logs contain counters, never pairing keys.
+Append `--save-pairing` only to retain the tested phone in the Windows app's pairing store.
+Packet and AudioTrack counters cannot establish subjective listening quality or latency.

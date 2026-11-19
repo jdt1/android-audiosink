@@ -65,7 +65,8 @@ packets still waiting in the network queue.
 - **LOST / LATE / TRIM**: missing packet slots replaced with silence, stale/duplicate packets,
   and excess backlog discarded to bound delay. Counts are packets, each representing 5 ms.
 - **RX / REJECT / REBUF**: accepted packets, rejected authentication/session packets,
-  and times an already primed network queue emptied and needed to prebuffer again.
+  and times an already primed network queue stayed empty beyond its 20 ms refill
+  grace and needed to prebuffer again.
   REBUF can rise during normal flow while Android still has queued audio; it is not a dropout counter.
 - **pkt/s / Mbit/s UDP**: accepted packet rate and UDP payload bitrate over about one second;
   IP, UDP and link-layer overhead are excluded. Typical continuous PCM is 200 pkt/s, 1.59 Mbit/s.

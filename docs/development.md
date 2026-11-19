@@ -18,12 +18,23 @@ The Windows Forms application uses NAudio 2.2.1 for WASAPI capture and requests
 Packet counters advance before queue drops, so the receiver can detect lost audio.
 Each paired phone owns a WASAPI loopback sender on its temporary render endpoint.
 See [patchbay lifecycle and isolated emulator tests](windows-patchbay.md).
+Loopback uses audio events with a 20 ms requested capture buffer instead of NAudio's
+default 100 ms buffer polled every approximately 50 ms. This reduces capture-side
+bursts before the bounded network queue. Windows 11 supports event-driven loopback;
+see [Microsoft's loopback reference](https://learn.microsoft.com/en-us/windows/win32/coreaudio/loopback-recording).
 
 Android uses Java, platform UI and AudioTrack; no UI framework dependency is needed.
 A user-started `mediaPlayback` foreground service owns the socket, playback thread,
 audio focus and wake/Wi-Fi locks. The notification provides a Stop action.
 The audio thread drives consumption from AudioTrack's clock. The network thread
 authenticates and reorders independently. Media focus loss stops the service.
+
+AudioTrack can consume a burst into its internal buffer faster than real time.
+The primed jitter queue therefore allows a 20 ms refill wait when temporarily empty.
+If no packet arrives during that bounded wait, the next playback start needs the
+full selected network target again. This prevents a normal gap between packets
+from repeatedly demanding 40/80/120 ms of new prebuffer. The wait releases the queue
+monitor, remains interruptible, and does not change its size bound or sequence checks.
 
 The initial implementation uses an installed virtual cable rather than shipping
 a custom kernel driver. A custom endpoint would add WDK development, signing and
@@ -81,7 +92,8 @@ Do not commit live keys, UI dumps containing them or other private device data.
 ## Runtime acceptance checklist
 
 - Install on the physical Galaxy A32 and record its Android/One UI version.
-- Verify VAC Lite on Windows 11 with the default output and at least two simultaneous apps.
+- Verify the per-phone output on Windows 11 with at least two simultaneous apps;
+  preserve the existing default output during endpoint creation.
 - Confirm start, stop, repeated reconnect, IP change, invalid key and sender disappearance.
 - Test screen-off playback for an hour, incoming call/audio-focus loss and battery behaviour.
 - Measure delay and dropout rate at all three buffer settings on real Wi-Fi.
@@ -119,3 +131,10 @@ For distinct stereo envelopes in a visual smoke test, use `--monitor-tone HOST -
 with `AUDIOSINK_TEST_KEY` set. This sends quiet, smoothly modulated 440/660 Hz channels
 directly over UDP. It tests receiver rendering; `--stream-smoke` separately exercises
 the production Windows WASAPI capture and sender.
+
+To exercise the running patchbay from an independent playback process, use
+`--play-output "Audio Sink - Galaxy A32" 30 440`. This helper only renders ordinary
+shared-mode Windows audio. The running patchbay performs capture and transport.
+Run another helper at 660 Hz to check two concurrent playback clients. Do not use
+`--stream-smoke` concurrently with a patchbay for the same receiver: that starts a
+second network sender, and the receiver deliberately accepts only one audio session.

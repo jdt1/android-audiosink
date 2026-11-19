@@ -76,6 +76,20 @@ class Smoke
             output.Stop(); if(audible<100 || sender.Error!=null) throw new Exception("No sustained audio captured: "+sender.Status);
             Console.WriteLine($"PASS: WASAPI render -> loopback -> encrypted UDP -> decryption: {count} packets, {audible} non-silent. Source: {source.Name}"); return 0;
         }
+        if (args[0] == "--play-output")
+        {
+            if (args.Length is < 3 or > 4 || !int.TryParse(args[2],out int seconds) || seconds is < 1 or > 7200)
+                throw new ArgumentException("Use --play-output output-name seconds [frequency-hz]");
+            var source=AudioSender.Sources().Single(s=>s.Loopback && s.Name.Contains(args[1],StringComparison.OrdinalIgnoreCase));
+            using var enumerator=new MMDeviceEnumerator(); using var device=enumerator.GetDevice(source.Id);
+            using var output=new WasapiOut(device,AudioClientShareMode.Shared,true,40);
+            double frequency=args.Length==4?double.Parse(args[3],System.Globalization.CultureInfo.InvariantCulture):440;
+            if(!double.IsFinite(frequency)||frequency<20||frequency>20000)throw new ArgumentException("Frequency must be 20 to 20000 Hz.");
+            output.Init(new SignalGenerator(48000,2){Gain=.015,Frequency=frequency}.ToWaveProvider16());
+            output.Play(); Console.WriteLine("Playing quiet test audio to "+source.Name);
+            await Task.Delay(TimeSpan.FromSeconds(seconds)); output.Stop();
+            Console.WriteLine("Playback finished. This helper does not capture or send network audio.");return 0;
+        }
         if (args[0] == "--stream-smoke")
         {
             string key=Environment.GetEnvironmentVariable("AUDIOSINK_TEST_KEY") ?? throw new ArgumentException("Set AUDIOSINK_TEST_KEY");
@@ -94,6 +108,6 @@ class Smoke
             }
             output.Stop(); Console.WriteLine("Finished. "+sender.Status); return 0;
         }
-        throw new ArgumentException("Use --list, --capture-smoke [output name], --stream-smoke host seconds [output name], --tone/--monitor-tone host key-or-dash seconds, or --screenshot path.");
+        throw new ArgumentException("Use --list, --play-output output-name seconds [frequency-hz], --capture-smoke [output name], --stream-smoke host seconds [output name], --tone/--monitor-tone host key-or-dash seconds, or --screenshot path.");
     }
 }
