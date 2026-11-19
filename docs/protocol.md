@@ -25,13 +25,14 @@ Session IDs supplied to the codec constructor are for deterministic tests only.
 The receiver authenticates packets before allowing a session or endpoint to take
 ownership. It pins the sender IP/port and session until two seconds have elapsed
 without packets from that session. It rejects malformed, unauthenticated, duplicate
-and already-played packets. The reorder queue is bounded to the selected target
-plus eight packets, then trimmed toward the target. Gaps produce silence; starvation
+and already-played packets. The reorder queue is bounded to 64 packets (320 ms),
+then trimmed toward the selected target. This leaves room for Android's blocking-write
+bursts even at a small prebuffer target. Gaps produce silence; starvation
 re-primes the buffer. Large sequence gaps skip forward instead of building seconds
-of silence. After playback is primed, an empty queue gets up to 20 ms for the next
-packet before starvation triggers a full prebuffer. This avoids treating ordinary
-packet spacing as a new buffering event. This is coarse clock drift correction,
-not asynchronous resampling; the wire format is unchanged.
+of silence. The output clock keeps running with silence while the network queue
+prebuffers or recovers from starvation. This avoids draining AudioTrack while
+waiting for packets. This is coarse clock drift correction, not asynchronous
+resampling; the wire format is unchanged.
 
 ## Security limits
 

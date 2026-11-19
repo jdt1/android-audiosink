@@ -89,9 +89,10 @@ public class ReceiverService extends Service {
                 catch (Exception invalid) { telemetry.rejected=++rejected; continue; }
                 long now = SystemClock.elapsedRealtime();
                 if (peer == null || (frame.session() != activeSession && now-lastReceived > 2000)) {
-                    peer = packet.getSocketAddress(); activeSession = frame.session(); jitter.reset();
+                    peer = packet.getSocketAddress(); activeSession = frame.session(); lastReceived=0; jitter.reset();
                 }
                 if (!peer.equals(packet.getSocketAddress()) || activeSession != frame.session()) { telemetry.rejected=++rejected; continue; }
+                if (lastReceived!=0) telemetry.maxArrivalGapMs=Math.max(telemetry.maxArrivalGapMs,now-lastReceived);
                 lastReceived = now; jitter.offer(frame.sequence(),frame.pcm()); received++;
                 telemetry.packets=received;
                 if (received % 100 == 0) {
@@ -108,7 +109,7 @@ public class ReceiverService extends Service {
             int min = AudioTrack.getMinBufferSize(48000,AudioFormat.CHANNEL_OUT_STEREO,AudioFormat.ENCODING_PCM_16BIT);
             track = new AudioTrack.Builder().setAudioAttributes(attrs)
                 .setAudioFormat(new AudioFormat.Builder().setSampleRate(48000).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
-                .setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(Math.max(min*2,PacketCodec.PCM_BYTES*16))
+                .setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(Math.max(min*2,PacketCodec.PCM_BYTES*100))
                 .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_NONE).build();
             if (track.getState() != AudioTrack.STATE_INITIALIZED) throw new IllegalStateException("Audio output could not be opened");
             telemetry.attach(track);
@@ -118,8 +119,15 @@ public class ReceiverService extends Service {
             // Leave room for one complete packet so a blocking prefill write cannot
             // wait for playback that has not started yet. Music favors reserve over latency.
             int startFrames = Math.max(240,track.getBufferSizeInFrames()-240);
+            byte[] silence=new byte[PacketCodec.PCM_BYTES];
+            float appliedVolume=Float.NaN;
             while (!stopping) {
-                byte[] pcm = jitter.take(); track.setVolume(volume);
+                // Never let a network wait drain AudioTrack. Idle/prebuffer silence
+                // keeps write() paced by the hardware clock and preserves the network reserve.
+                byte[] pcm = jitter.poll();
+                if (pcm==null) pcm=silence;
+                float requestedVolume=volume;
+                if (requestedVolume!=appliedVolume) { track.setVolume(requestedVolume); appliedVolume=requestedVolume; }
                 int offset = 0;
                 while (offset < pcm.length && !stopping) {
                     int written = track.write(pcm,offset,pcm.length-offset,AudioTrack.WRITE_BLOCKING);
@@ -132,8 +140,7 @@ public class ReceiverService extends Service {
                     if (primedFrames>=startFrames) { track.play(); started = true; }
                 }
             }
-        } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
-        catch (Exception e) { if (!stopping) fail("Playback",e); }
+        } catch (Exception e) { if (!stopping) fail("Playback",e); }
         finally { audioReady=false; telemetry.detach(); if (track != null) { track.pause(); track.flush(); track.release(); } }
     }
     private void fail(String stage,Exception e) { status = stage + ": " + e.getMessage(); stopSelf(); }
@@ -157,6 +164,7 @@ public class ReceiverService extends Service {
         writer.println("AudioSink: running="+running+" ready="+audioReady+" playing="+snapshot.playing
             +" packets="+snapshot.packets+" rejected="+snapshot.rejected+" underruns="+snapshot.underruns
             +" lost="+snapshot.lost+" late="+snapshot.late+" trimmed="+snapshot.trimmed+" rebuffers="+snapshot.rebuffers
-            +" networkMs="+snapshot.networkMs+" outputMs="+snapshot.outputMs+" capacityMs="+snapshot.capacityMs);
+            +" networkMs="+snapshot.networkMs+" outputMs="+snapshot.outputMs+" capacityMs="+snapshot.capacityMs
+            +" maxArrivalGapMs="+current.maxArrivalGapMs);
     }
 }

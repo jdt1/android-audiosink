@@ -34,9 +34,9 @@ public class AudioTests {
     }
     @Test public void boundsLatencyAndRecoversFromLargeGap() throws Exception {
         JitterBuffer b=new JitterBuffer(2);
-        for (int i=0;i<30;i++) b.offer(i,pcm(i));
-        assertTrue(b.trimmed>0); assertTrue(b.take()[0]>=20);
-        b.offer(10000,pcm(99)); assertTrue(b.take()[0]>=20);
+        for (int i=0;i<90;i++) b.offer(i,pcm(i));
+        assertTrue(b.trimmed>0); assertTrue(b.take()[0]>=60);
+        b.offer(10000,pcm(99)); assertTrue(b.take()[0]>=60);
     }
     @Test public void waitsForPrebufferAndCanBeInterrupted() throws Exception {
         JitterBuffer b=new JitterBuffer(2); b.offer(0,pcm(5));
@@ -59,27 +59,28 @@ public class AudioTests {
             b.offer(3,pcm(3)); b.offer(4,pcm(4)); assertEquals(3,next.get(1,TimeUnit.SECONDS)[0]);
         } finally { pool.shutdownNow(); }
     }
-    @Test public void briefNetworkGapDoesNotDemandAnotherFullPrebuffer() throws Exception {
-        JitterBuffer b=new JitterBuffer(2,1000);
-        b.offer(0,pcm(1)); b.offer(1,pcm(2)); b.take(); b.take();
-        ExecutorService pool=Executors.newSingleThreadExecutor();
-        try {
-            Future<byte[]> next=pool.submit(b::take);
-            assertThrows(TimeoutException.class,() -> next.get(30,TimeUnit.MILLISECONDS));
-            b.offer(2,pcm(3));
-            assertEquals(3,next.get(1,TimeUnit.SECONDS)[0]);
-            assertEquals(0,b.rebuffers);
-        } finally { pool.shutdownNow(); }
+    @Test public void pollingPreservesPrebufferUntilReady() {
+        JitterBuffer b=new JitterBuffer(2);
+        assertNull(b.poll()); b.offer(0,pcm(1));
+        for(int i=0;i<100;i++) assertNull(b.poll());
+        b.offer(1,pcm(2));
+        assertEquals(1,b.poll()[0]); assertEquals(2,b.poll()[0]);
+        assertEquals(0,b.rebuffers); assertEquals(0,b.lost);
     }
-    @Test public void interruptionStopsARefillWait() throws Exception {
-        JitterBuffer b=new JitterBuffer(2,1000);
-        b.offer(0,pcm(1)); b.offer(1,pcm(2)); b.take(); b.take();
-        ExecutorService pool=Executors.newSingleThreadExecutor();
-        try {
-            Future<byte[]> next=pool.submit(b::take);
-            assertThrows(TimeoutException.class,() -> next.get(30,TimeUnit.MILLISECONDS));
-            assertTrue(next.cancel(true));
-        } finally { pool.shutdownNow(); }
-        assertTrue(pool.awaitTermination(1,TimeUnit.SECONDS));
+    @Test public void pollingRebuffersOnceWithoutConsumingPartialRefill() {
+        JitterBuffer b=new JitterBuffer(2);
+        b.offer(0,pcm(1)); b.offer(1,pcm(2)); b.poll(); b.poll();
+        assertNull(b.poll()); assertNull(b.poll()); assertEquals(1,b.rebuffers);
+        b.offer(1,pcm(2)); assertEquals(1,b.late);
+        b.offer(2,pcm(3)); assertNull(b.poll());
+        b.offer(3,pcm(4)); assertEquals(3,b.poll()[0]); assertEquals(4,b.poll()[0]);
+        assertEquals(0,b.lost);
+    }
+    @Test public void absorbsAndroidBlockingWriteBurstsWithinTheHardBound() {
+        JitterBuffer b=new JitterBuffer(16);
+        for(int i=0;i<48;i++) b.offer(i,pcm(i));
+        assertEquals(0,b.trimmed);
+        for(int i=0;i<48;i++) assertEquals(i,b.poll()[0]);
+        assertEquals(0,b.lost); assertEquals(0,b.late);
     }
 }

@@ -50,7 +50,12 @@ internal static class PhysicalAcceptance
         }
         void Tap(string label)
         {
-            var node = XDocument.Parse(Ui()).Descendants("node").Single(n => (string?)n.Attribute("text") == label);
+            XElement? node = null;
+            for (int attempt = 0; attempt < 5 && node == null; attempt++) {
+                node = XDocument.Parse(Ui()).Descendants("node").SingleOrDefault(n => (string?)n.Attribute("text") == label);
+                if (node == null) Thread.Sleep(300);
+            }
+            if (node == null) throw new Exception("Phone control did not appear: " + label);
             var xy = Regex.Matches(node.Attribute("bounds")!.Value, "[0-9]+").Select(m => int.Parse(m.Value)).ToArray();
             Adb("shell", "input", "tap", ((xy[0] + xy[2]) / 2).ToString(), ((xy[1] + xy[3]) / 2).ToString());
         }
@@ -63,15 +68,16 @@ internal static class PhysicalAcceptance
         long sampledUnderruns = 0;
         long Sample(string phase)
         {
-            string ui = Ui();
-            var labels = XDocument.Parse(ui).Descendants("node").Select(n => (string?)n.Attribute("text") ?? "").ToArray();
-            Log(phase + " " + string.Join(" | ", labels.Where(s => s.StartsWith("RX ") || s.StartsWith("XRUN ")).Select(s => s.Replace('\n', ' '))));
-            var rx = Regex.Match(ui, @"RX ([0-9,]+)");
-            var underruns = Regex.Match(ui, @"XRUN ([0-9]+)");
+            string diagnostics = Adb("shell", "dumpsys", "activity", "service", "com.jdt1.audiosink/.ReceiverService");
+            string counters = diagnostics.Split('\n').FirstOrDefault(line => line.Contains("AudioSink: running="))
+                ?? throw new Exception("Receiver diagnostics unavailable");
+            Log(phase + " " + counters.Trim());
+            var rx = Regex.Match(counters, @"packets=([0-9]+)");
+            var underruns = Regex.Match(counters, @"underruns=([0-9]+)");
             Require(underruns.Success, phase + " output-underrun counter available");
             sampledUnderruns = long.Parse(underruns.Groups[1].Value);
-            Require(rx.Success && ui.Contains("REJECT 0"), phase + " authenticated audio without rejected packets");
-            return long.Parse(rx.Groups[1].Value.Replace(",", ""));
+            Require(rx.Success && counters.Contains("rejected=0 ") && counters.Contains("playing=true "), phase + " authenticated audio without rejected packets");
+            return long.Parse(rx.Groups[1].Value);
         }
         using var mutex = new Mutex(false, "Global\\JdtAudioSinkManager");
         bool held;
@@ -84,8 +90,8 @@ internal static class PhysicalAcceptance
         {
             PhoneEndpoint.CleanupOrphans();
             Log("Physical LAN acceptance; synthetic quiet stereo audio, not listening-quality verification.");
+            Adb("shell", "am", "force-stop", "com.jdt1.audiosink");
             Wake();
-            if (Ui().Contains("Stop listening")) Tap("Stop listening");
             Tap("Start listening");
             await Task.Delay(1000);
             var prefs = XDocument.Parse(Adb("shell", "run-as", "com.jdt1.audiosink", "cat", "shared_prefs/pairing.xml"));

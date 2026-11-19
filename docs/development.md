@@ -30,15 +30,19 @@ The audio thread drives consumption from AudioTrack's clock. The network thread
 authenticates and reorders independently. Media focus loss stops the service.
 
 AudioTrack can consume a burst into its internal buffer faster than real time.
-The primed jitter queue therefore allows a 20 ms refill wait when temporarily empty.
-If no packet arrives during that bounded wait, the next playback start needs the
-full selected network target again. This prevents a normal gap between packets
-from repeatedly demanding 40/80/120 ms of new prebuffer. The wait releases the queue
-monitor, remains interruptible, and does not change its size bound or sequence checks.
+The audio thread therefore writes silence while the network queue is waiting to
+reach its selected target, rather than blocking for packets. Once AudioTrack is
+full and playing, blocking writes pace consumption at the hardware clock and leave
+the network reserve intact. Missing sequence slots produce silence; starvation
+re-primes the network queue while the output clock keeps running. Queue bounds and
+duplicate/late checks still apply. Rebuffer silence is not an acoustic-quality guarantee.
+The selected network target controls prebuffering; the separate 64-packet hard limit
+allows 320 ms for blocking-write bursts without discarding normal incoming audio.
+Receiver gain is applied only when it changes, keeping that work off the per-packet path.
 
 The receiver requests normal music playback rather than a low-latency fast track.
-Its AudioTrack buffer is twice Android's reported minimum, with a floor of sixteen
-5 ms packets. Playback starts after filling to within one packet of that buffer;
+Its AudioTrack buffer is twice Android's reported minimum, with a floor of 500 ms.
+Playback starts after filling to within one packet of that buffer;
 the spare packet prevents a blocking write from deadlocking before `play()`.
 This deliberately adds startup/output buffering for music. The displayed queue is
 still measured from written frames and the playback head, not an acoustic latency claim.
@@ -46,7 +50,8 @@ still measured from written frames and the playback head, not an acoustic latenc
 For counters without waking the phone, run
 `adb -s DEVICE shell dumpsys activity service com.jdt1.audiosink/.ReceiverService`.
 The service dump includes playback state, queue sizes and counters, with no key or
-audio contents. The physical acceptance runner samples it during screen-off playback
+audio contents. It also reports the longest interval between accepted packets,
+including intentional sender pauses. The physical acceptance runner samples it during screen-off playback
 and fails early if Android's underrun count rises during continuous test audio.
 
 The initial implementation uses an installed virtual cable rather than shipping
