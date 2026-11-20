@@ -40,4 +40,22 @@ public final class ControlCodec {
         result[102]=(byte)(ready?1:0); result[103]=1; b.position(104); b.putShort((short)40100);
         System.arraycopy(mac(controlKey,Arrays.copyOf(result,128)),0,result,128,32); return result;
     }
+    public byte[] request(byte[] nonce) throws Exception {
+        if(nonce.length!=16) throw new IllegalArgumentException("Invalid challenge");
+        byte[] result=new byte[PACKET_BYTES];
+        System.arraycopy(new byte[]{'A','S','C','1',1},0,result,0,5);
+        System.arraycopy(nonce,0,result,5,16);
+        System.arraycopy(mac(controlKey,Arrays.copyOf(result,128)),0,result,128,32);
+        return result;
+    }
+    public boolean matchesReply(byte[] packet,byte[] nonce) throws Exception {
+        if(packet.length!=PACKET_BYTES || nonce.length!=16 || (packet[37]&255)>64
+            || (packet[102]&255)>1 || packet[103]!=1 || (packet[104]==0 && packet[105]==0)) return false;
+        boolean identity=false; for(int i=21;i<37;i++) identity|=packet[i]!=0;
+        if(!identity) return false;
+        for(int i=106;i<128;i++) if(packet[i]!=0) return false;
+        return isControl(packet,packet.length) && packet[4]==2
+            && MessageDigest.isEqual(Arrays.copyOfRange(packet,5,21),nonce)
+            && MessageDigest.isEqual(mac(controlKey,Arrays.copyOf(packet,128)),Arrays.copyOfRange(packet,128,160));
+    }
 }

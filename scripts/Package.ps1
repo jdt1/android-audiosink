@@ -1,4 +1,4 @@
-param([ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9.]+)?$')][string]$Version = '0.3.0-alpha.1')
+param([ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9.]+)?$')][string]$Version = '0.4.0-alpha.1')
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path $PSScriptRoot -Parent
 Push-Location $repoRoot
@@ -8,13 +8,16 @@ try {
     & ./android/gradlew.bat -p android assembleDebug testDebugUnitTest lintDebug
     if ($LASTEXITCODE -ne 0) { throw 'Android checks failed' }
     Copy-Item THIRD_PARTY_NOTICES.md _local/dist/windows/THIRD_PARTY_NOTICES.md
+    Copy-Item LICENSE _local/dist/windows/LICENSE
+    New-Item -ItemType Directory -Force _local/dist/windows/assets | Out-Null
+    Copy-Item assets/BRANDING.md _local/dist/windows/assets/BRANDING.md
     $dotnetRoot = Split-Path (Get-Command dotnet).Source -Parent
     Copy-Item (Join-Path $dotnetRoot 'LICENSE.txt') _local/dist/windows/DOTNET-LICENSE.txt
     Copy-Item (Join-Path $dotnetRoot 'ThirdPartyNotices.txt') _local/dist/windows/DOTNET-ThirdPartyNotices.txt
     @'
 Audio Sink - Windows patchbay prototype
 
-1. Use an Android build with ASC1 control support and tap Start listening.
+1. Install the matching v0.4 Android build and tap Start listening.
 2. Run AudioSink.Windows.exe from this extracted folder and allow the administrator prompt.
 3. Enter the phone IPv4 address and pairing key, then Pair phone.
 4. Select Audio Sink - <phone name> in Windows sound settings.

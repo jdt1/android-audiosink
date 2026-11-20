@@ -66,7 +66,7 @@ internal static class PhysicalAcceptance
             Adb("shell", "am", "start", "-n", "com.jdt1.audiosink/.MainActivity");
         }
         long sampledUnderruns = 0;
-        long Sample(string phase)
+        long Sample(string phase,bool continuous=true)
         {
             string diagnostics = Adb("shell", "dumpsys", "activity", "service", "com.jdt1.audiosink/.ReceiverService");
             string counters = diagnostics.Split('\n').FirstOrDefault(line => line.Contains("AudioSink: running="))
@@ -77,6 +77,9 @@ internal static class PhysicalAcceptance
             Require(underruns.Success, phase + " output-underrun counter available");
             sampledUnderruns = long.Parse(underruns.Groups[1].Value);
             Require(rx.Success && counters.Contains("rejected=0 ") && counters.Contains("playing=true "), phase + " authenticated audio without rejected packets");
+            Require(counters.Contains("transport=TCP ") && Regex.IsMatch(counters,@"\bconnections=1\b"), phase + " single reliable TCP connection");
+            if(continuous) foreach(string metric in new[]{"lost","late","trimmed","rebuffers"})
+                Require(counters.Contains(metric+"=0 "),phase+" no "+metric);
             return long.Parse(rx.Groups[1].Value);
         }
         using var mutex = new Mutex(false, "Global\\JdtAudioSinkManager");
@@ -126,6 +129,7 @@ internal static class PhysicalAcceptance
                     output.Play(); await Task.Delay(8000);
                     long initial = Sample("initial");
                     long initialUnderruns = sampledUnderruns;
+                    Require(initialUnderruns==0,"no initial output underruns");
                     Require(initial >= 1000, "at least 1000 packets through production WASAPI and PhoneSession");
                     Adb("shell", "input", "keyevent", "223");
                     await Task.Delay(3000);
@@ -144,6 +148,9 @@ internal static class PhysicalAcceptance
                             var underruns = Regex.Match(counters, @"underruns=([0-9]+)");
                             Require(underruns.Success && long.Parse(underruns.Groups[1].Value) == initialUnderruns,
                                 "no new output underruns at " + Math.Min(elapsed + 10, seconds) + " seconds");
+                            foreach(string metric in new[]{"lost","late","trimmed","rebuffers"})
+                                Require(counters.Contains(metric+"=0 "),"no "+metric+" during continuous reliable music");
+                            Require(counters.Contains("transport=TCP ") && Regex.IsMatch(counters,@"\bconnections=1\b"),"no hidden transport reconnects");
                         }
                     }
                     Wake(); await Task.Delay(1500);
@@ -152,7 +159,7 @@ internal static class PhysicalAcceptance
                     Require(sampledUnderruns == initialUnderruns, "no new output underruns during uninterrupted screen-off audio");
                     Log("sender final " + session.Statistics);
                     output.Stop(); await Task.Delay(4000); output.Play(); await Task.Delay(6000);
-                    Require(Sample("silence/resume") > final + 600, "audio resumes after silence");
+                    Require(Sample("silence/resume",false) > final + 600, "audio resumes after silence");
                     output.Stop();
                 }
                 for (int cycle = 1; cycle <= 3; cycle++) {

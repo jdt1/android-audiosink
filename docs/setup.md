@@ -2,7 +2,9 @@
 
 For the current patchbay with saved pairings and temporary per-phone outputs, use
 [Windows phone outputs](windows-patchbay.md). The manual cable/sender instructions
-below describe the **v0.2 legacy release**; Android/monitor guidance still applies.
+below describe the **v0.2 legacy release**, including its buffer presets and UDP
+monitor labels. The current v0.4 receiver uses 200/400/800 ms presets and TCP music;
+follow the current guide when using matching v0.4 apps.
 
 ## Windows sound output
 

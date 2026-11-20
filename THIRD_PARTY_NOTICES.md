@@ -1,7 +1,8 @@
 # Third-party notices
 
-This repository is private. No public source-code licence is granted for project code.
-Third-party components keep their own licences.
+Project code, documentation and original Audio Sink application artwork are
+licensed under [MIT](LICENSE). Existing JDT corporate branding is excluded; see
+[branding terms](assets/BRANDING.md). Third-party components keep their own licences.
 
 | Component | Version / source | Licence and use |
 |---|---|---|
@@ -12,6 +13,7 @@ Third-party components keep their own licences.
 | JUnit | 4.13.2 | EPL-1.0; test-only dependency |
 | xUnit.net | 2.9.3 / runner 3.1.1 | Apache-2.0; test-only dependencies |
 | Microsoft.NET.Test.Sdk | 17.14.1 | MIT; test-only dependency |
+| CairoSVG / Pillow | Optional icon-generation tools; versions in `scripts/requirements-icons.txt` | LGPL-3.0-or-later / MIT-CMU; build tools only, not included in the apps |
 | JDT branding | `jdtengineering/jdt-branding`, `2e95eb0` | Owner-provided brand assets, copied unchanged; not an open-source grant |
 | Virtual Audio Cable Lite | Separate user installation | Proprietary; free only for private home use unrelated to income generation. Not redistributed here. |
 | Steam Streaming Speakers | Existing local driver, Valve Corporation | Proprietary, separately installed under vendor terms. No driver files or modified INF are redistributed. The patchbay creates separate device instances using the installed package. |

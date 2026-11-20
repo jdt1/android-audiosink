@@ -3,8 +3,13 @@
     <OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.3.0-alpha.1</Version>
+    <ApplicationIcon>../../assets/app/audio-sink.ico</ApplicationIcon>
+    <Version>0.4.0-alpha.1</Version>
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../AudioSink.Core/AudioSink.Core.csproj" /><PackageReference Include="NAudio" Version="2.2.1" /></ItemGroup>
   <ItemGroup><InternalsVisibleTo Include="AudioSink.IntegrationTests" /></ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../../assets/app/audio-sink.ico" LogicalName="AudioSink.app.ico" />
+    <EmbeddedResource Include="../../assets/app/audio-sink-tray.ico" LogicalName="AudioSink.tray.ico" />
+  </ItemGroup>
 </Project>

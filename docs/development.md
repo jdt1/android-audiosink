@@ -7,7 +7,7 @@ flowchart LR
   Apps[Windows applications] --> Engine[Windows audio engine]
   Engine --> Cable[Per-phone virtual output]
   Cable --> Sender[WASAPI capture and AES-GCM sender]
-  Sender -->|UDP over LAN| Receiver[Android receiver]
+  Sender -->|Encrypted TCP over LAN| Receiver[Android receiver]
   Receiver --> Buffer[Bounded jitter buffer]
   Buffer --> Track[AudioTrack]
   Track --> Output[Android media output]
@@ -33,12 +33,28 @@ AudioTrack can consume a burst into its internal buffer faster than real time.
 The audio thread therefore writes silence while the network queue is waiting to
 reach its selected target, rather than blocking for packets. Once AudioTrack is
 full and playing, blocking writes pace consumption at the hardware clock and leave
-the network reserve intact. Missing sequence slots produce silence; starvation
+the network reserve intact. Legacy UDP missing sequence slots produce silence; starvation
 re-primes the network queue while the output clock keeps running. Queue bounds and
 duplicate/late checks still apply. Rebuffer silence is not an acoustic-quality guarantee.
-The selected network target controls prebuffering; the separate 64-packet hard limit
-allows 320 ms for blocking-write bursts without discarding normal incoming audio.
+The music network target is selectable at 200/400/800 ms, default 400 ms. Reliable
+TCP uses a separate 400-record hard limit with upstream backpressure, not trimming.
+Legacy UDP retains bounded reordering and loss concealment for compatibility/tools.
 Receiver gain is applied only when it changes, keeping that work off the per-packet path.
+
+`ClockedPcm` interpolates interleaved stereo PCM continuously across packet boundaries.
+It smooths queue occupancy over one second and adjusts the source/output frame ratio
+by 100 ppm per packet of reserve error. The ratio is limited to 0.995–1.005 and moves
+by at most 5 ppm per 5 ms block. Both channels share the same phase. This gradually
+matches independent PC/phone clocks without skipping whole packets. It is linear
+interpolation, not a high-order mastering sample-rate converter; extreme clock
+differences or network outages can still exhaust the reserve. Stream changes reset
+interpolation state so an old packet cannot leak into a new stream.
+
+The TCP receiver and legacy UDP/presence listener run on separate network threads;
+neither performs playback. TCP authenticates both directions before resetting the
+queue. Failed clients close without stopping the listener. See [wire format](protocol.md).
+Authenticated keep-alives preserve a silent sender's ownership; an expired idle
+connection releases the receiver after an unclean PC/network disappearance.
 
 The receiver requests normal music playback rather than a low-latency fast track.
 Its AudioTrack buffer is twice Android's reported minimum, with a floor of 500 ms.
@@ -52,7 +68,9 @@ For counters without waking the phone, run
 The service dump includes playback state, queue sizes and counters, with no key or
 audio contents. It also reports the longest interval between accepted packets,
 including intentional sender pauses. The physical acceptance runner samples it during screen-off playback
-and fails early if Android's underrun count rises during continuous test audio.
+and fails early if Android's underrun, lost, late, trimmed or rebuffer counters rise
+during continuous test audio. It also requires one TCP connection, exposing hidden
+reconnects. The dump includes transport, connection count and current clock correction.
 
 The initial implementation uses an installed virtual cable rather than shipping
 a custom kernel driver. A custom endpoint would add WDK development, signing and

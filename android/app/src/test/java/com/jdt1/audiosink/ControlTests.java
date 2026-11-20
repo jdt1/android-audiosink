@@ -10,6 +10,13 @@ public class ControlTests {
         ControlCodec codec=new ControlCodec(KEY);byte[] request=fixture(1),nonce=codec.challenge(request,request.length);
         assertNotNull(nonce);for(int i=0;i<16;i++)assertEquals((byte)i,nonce[i]);
         assertArrayEquals(fixture(2),codec.reply(nonce,UUID.fromString("11223344-5566-7788-99aa-bbccddeeff00"),"Galaxy A32",true));
+        assertArrayEquals(request,codec.request(nonce));
+        assertTrue(codec.matchesReply(fixture(2),nonce));
+        byte[] fresh=nonce.clone(); fresh[0]^=1;
+        assertFalse(codec.matchesReply(fixture(2),fresh));
+        assertFalse(codec.matchesReply(request,nonce));
+        byte[] tampered=fixture(2); tampered[140]^=1;
+        assertFalse(codec.matchesReply(tampered,nonce));
     }
     @Test public void rejectsTamperingWrongKeyAndTruncation() throws Exception {
         byte[] request=fixture(1);ControlCodec codec=new ControlCodec(KEY);
