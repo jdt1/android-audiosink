@@ -1,5 +1,9 @@
 # Setup
 
+For the current patchbay with saved pairings and temporary per-phone outputs, use
+[Windows phone outputs](windows-patchbay.md). The manual cable/sender instructions
+below describe the **v0.2 legacy release**; Android/monitor guidance still applies.
+
 ## Windows sound output
 
 1. Download **VAC Lite** from [Virtual Audio Cable](https://vac.muzychenko.net/en/download.htm).
@@ -62,6 +66,7 @@ packets still waiting in the network queue.
   and excess backlog discarded to bound delay. Counts are packets, each representing 5 ms.
 - **RX / REJECT / REBUF**: accepted packets, rejected authentication/session packets,
   and times an already primed network queue emptied and needed to prebuffer again.
+  The output clock continues with silence while waiting for a new prebuffer.
   REBUF can rise during normal flow while Android still has queued audio; it is not a dropout counter.
 - **pkt/s / Mbit/s UDP**: accepted packet rate and UDP payload bitrate over about one second;
   IP, UDP and link-layer overhead are excluded. Typical continuous PCM is 200 pkt/s, 1.59 Mbit/s.

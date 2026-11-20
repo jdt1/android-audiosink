@@ -5,7 +5,7 @@
 ```mermaid
 flowchart LR
   Apps[Windows applications] --> Engine[Windows audio engine]
-  Engine --> Cable[Virtual audio cable]
+  Engine --> Cable[Per-phone virtual output]
   Cable --> Sender[WASAPI capture and AES-GCM sender]
   Sender -->|UDP over LAN| Receiver[Android receiver]
   Receiver --> Buffer[Bounded jitter buffer]
@@ -16,13 +16,43 @@ flowchart LR
 The Windows Forms application uses NAudio 2.2.1 for WASAPI capture and requests
 48 kHz stereo PCM16. Its bounded channel keeps network I/O off the capture callback.
 Packet counters advance before queue drops, so the receiver can detect lost audio.
-Output mirroring uses WASAPI loopback on the explicitly selected render endpoint.
+Each paired phone owns a WASAPI loopback sender on its temporary render endpoint.
+See [patchbay lifecycle and isolated emulator tests](windows-patchbay.md).
+Loopback uses audio events with a 20 ms requested capture buffer instead of NAudio's
+default 100 ms buffer polled every approximately 50 ms. This reduces capture-side
+bursts before the bounded network queue. Windows 11 supports event-driven loopback;
+see [Microsoft's loopback reference](https://learn.microsoft.com/en-us/windows/win32/coreaudio/loopback-recording).
 
 Android uses Java, platform UI and AudioTrack; no UI framework dependency is needed.
 A user-started `mediaPlayback` foreground service owns the socket, playback thread,
 audio focus and wake/Wi-Fi locks. The notification provides a Stop action.
 The audio thread drives consumption from AudioTrack's clock. The network thread
 authenticates and reorders independently. Media focus loss stops the service.
+
+AudioTrack can consume a burst into its internal buffer faster than real time.
+The audio thread therefore writes silence while the network queue is waiting to
+reach its selected target, rather than blocking for packets. Once AudioTrack is
+full and playing, blocking writes pace consumption at the hardware clock and leave
+the network reserve intact. Missing sequence slots produce silence; starvation
+re-primes the network queue while the output clock keeps running. Queue bounds and
+duplicate/late checks still apply. Rebuffer silence is not an acoustic-quality guarantee.
+The selected network target controls prebuffering; the separate 64-packet hard limit
+allows 320 ms for blocking-write bursts without discarding normal incoming audio.
+Receiver gain is applied only when it changes, keeping that work off the per-packet path.
+
+The receiver requests normal music playback rather than a low-latency fast track.
+Its AudioTrack buffer is twice Android's reported minimum, with a floor of 500 ms.
+Playback starts after filling to within one packet of that buffer;
+the spare packet prevents a blocking write from deadlocking before `play()`.
+This deliberately adds startup/output buffering for music. The displayed queue is
+still measured from written frames and the playback head, not an acoustic latency claim.
+
+For counters without waking the phone, run
+`adb -s DEVICE shell dumpsys activity service com.jdt1.audiosink/.ReceiverService`.
+The service dump includes playback state, queue sizes and counters, with no key or
+audio contents. It also reports the longest interval between accepted packets,
+including intentional sender pauses. The physical acceptance runner samples it during screen-off playback
+and fails early if Android's underrun count rises during continuous test audio.
 
 The initial implementation uses an installed virtual cable rather than shipping
 a custom kernel driver. A custom endpoint would add WDK development, signing and
@@ -33,10 +63,12 @@ compatibility testing; see [Microsoft's driver signing policy](https://learn.mic
 Run from the repository root:
 
 ```powershell
-dotnet run --project windows/AudioSink.Windows
+dotnet build windows/AudioSink.Windows -c Release
+./windows/AudioSink.Windows/bin/Release/net10.0-windows/AudioSink.Windows.exe
 dotnet test tests/AudioSink.Tests -c Release
 ./android/gradlew.bat -p android assembleDebug testDebugUnitTest lintDebug
 java scripts/GenerateProtocolVector.java
+python scripts/generate-control-vectors.py
 ```
 
 For Linux CI use `bash android/gradlew -p android …`. Java 17+ is needed to generate
@@ -78,7 +110,8 @@ Do not commit live keys, UI dumps containing them or other private device data.
 ## Runtime acceptance checklist
 
 - Install on the physical Galaxy A32 and record its Android/One UI version.
-- Verify VAC Lite on Windows 11 with the default output and at least two simultaneous apps.
+- Verify the per-phone output on Windows 11 with at least two simultaneous apps;
+  preserve the existing default output during endpoint creation.
 - Confirm start, stop, repeated reconnect, IP change, invalid key and sender disappearance.
 - Test screen-off playback for an hour, incoming call/audio-focus loss and battery behaviour.
 - Measure delay and dropout rate at all three buffer settings on real Wi-Fi.
@@ -116,3 +149,10 @@ For distinct stereo envelopes in a visual smoke test, use `--monitor-tone HOST -
 with `AUDIOSINK_TEST_KEY` set. This sends quiet, smoothly modulated 440/660 Hz channels
 directly over UDP. It tests receiver rendering; `--stream-smoke` separately exercises
 the production Windows WASAPI capture and sender.
+
+To exercise the running patchbay from an independent playback process, use
+`--play-output "Audio Sink - Galaxy A32" 30 440`. This helper only renders ordinary
+shared-mode Windows audio. The running patchbay performs capture and transport.
+Run another helper at 660 Hz to check two concurrent playback clients. Do not use
+`--stream-smoke` concurrently with a patchbay for the same receiver: that starts a
+second network sender, and the receiver deliberately accepts only one audio session.

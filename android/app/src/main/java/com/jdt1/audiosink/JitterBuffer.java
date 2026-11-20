@@ -2,8 +2,9 @@ package com.jdt1.audiosink;
 
 import java.util.TreeMap;
 
-/** Bounded reorder queue. AudioTrack's hardware clock drives take(), not network arrivals. */
+/** Bounded reorder queue. AudioTrack's hardware clock drives poll(), not network arrivals. */
 public final class JitterBuffer {
+    private static final int MAX_BACKLOG_PACKETS=64; // 320 ms, including Android's bursty blocking writes.
     private final TreeMap<Long, byte[]> frames = new TreeMap<>();
     private final int target;
     private long expected = -1;
@@ -21,15 +22,21 @@ public final class JitterBuffer {
             late++; return;
         }
         frames.put(sequence, pcm);
-        if (frames.size() > target + 8 || (expected >= 0 && sequence - expected > target + 8)) {
+        if (frames.size() > MAX_BACKLOG_PACKETS || (expected >= 0 && sequence - expected > MAX_BACKLOG_PACKETS)) {
             while (frames.size() > target) { highest = Math.max(highest, frames.pollFirstEntry().getKey()); trimmed++; }
             expected = frames.firstKey();
         }
         notifyAll();
     }
     public synchronized byte[] take() throws InterruptedException {
+        byte[] pcm;
+        while ((pcm=poll())==null) wait();
+        return pcm;
+    }
+    /** AudioTrack-paced consumer: null means keep the output clock running with silence. */
+    public synchronized byte[] poll() {
         if (frames.isEmpty()) { if (primed) rebuffers++; primed = false; }
-        while (!primed && frames.size() < target) wait();
+        if (!primed && frames.size() < target) return null;
         if (!primed) { expected = frames.firstKey(); primed = true; }
         byte[] pcm = frames.remove(expected);
         highest = Math.max(highest, expected++);

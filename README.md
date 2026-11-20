@@ -9,13 +9,15 @@
 
 <p align="center"><img src="assets/spectrumlijn.svg" alt="" width="100%"></p>
 
-Stream Windows 11 audio to an Android phone over Wi-Fi or Ethernet. A virtual
-audio cable provides a normal Windows sound output; the sender forwards its audio
-to the phone. Initial target: Samsung Galaxy A32, primarily for music.
+Stream Windows 11 audio to Android over Wi-Fi or Ethernet. Pair once, then select
+the phone's **Audio Sink** output in Windows. Each connected phone gets its own
+temporary sound output. Initial target: Samsung Galaxy A32, primarily for music.
 
 ## Status
 
-**Prototype, v0.2.0-alpha.1.** Windows sender and Android receiver with a live audio monitor.
+**Windows patchbay prototype, v0.3.0-alpha.1.** Saved phone pairings, automatic
+reconnection and a separate output per online receiver. The Android build includes
+the matching ASC1 presence protocol and stereo monitor; see [Windows patchbay setup](docs/windows-patchbay.md).
 See [validation](docs/validation.md) for what was actually tested.
 Physical Galaxy A32 playback over Wi-Fi is confirmed. Long-session stability and end-to-end latency remain unmeasured.
 
@@ -24,11 +26,12 @@ Physical Galaxy A32 playback over Wi-Fi is confirmed. Long-session stability and
 - Compact Linux-inspired stereo monitor: real waveform, playback cursor, dBFS peaks, live queue sizes and transport counters.
 - Android foreground playback, notification Stop action and receiver gain control.
 - Selectable 40/80/120 ms network buffer; bounded packet reordering and loss recovery.
-- Windows capture-device mode for a virtual cable, plus output mirroring for testing.
+- Windows tray patchbay, encrypted saved keys, authenticated presence and automatic output cleanup.
+- Reuses the compatible Steam audio driver already installed on the test PC; no driver is bundled.
 
 > [!NOTE]
-> Normal applications can use the virtual cable as the Windows default output.
-> This project does not install its own audio driver. Native ASIO, protected audio,
+> The patchbay requires an already installed compatible Steam audio driver.
+> A clean-PC driver installer remains unfinished. Native ASIO, protected audio,
 > exclusive-mode applications and apps pinned to another output are not covered by
 > an “everything works” guarantee. See [compatibility](docs/setup.md#compatibility).
 
@@ -38,20 +41,22 @@ Get the APK and self-contained Windows x64 ZIP from
 [Releases](https://github.com/jdt1/android-audiosink/releases).
 The APK is a debug-signed prototype for sideloading, not a Play Store release.
 
-1. Follow the [setup guide](docs/setup.md). Install **Virtual Audio Cable Lite**
-   from its [official download page](https://vac.muzychenko.net/en/download.htm).
-   The Lite edition is free for private home use unrelated to income generation.
-   Select **Lite**, not the time-limited Trial. Its separate vendor licence applies.
-2. Select the cable's playback endpoint as your Windows default output.
-3. Install Audio Sink on the phone, connect it to the same LAN and tap **Start listening**.
-4. Run `AudioSink.Windows.exe`. Open **Connection** on the phone for its IP and pairing key. Enter both on Windows. Select the
-   cable's **Input** entry and click **Start streaming**.
-5. Play music in any application using that Windows output. Start with the 80 ms buffer.
+1. Use the [patchbay setup guide](docs/windows-patchbay.md) and its driver prerequisites.
+2. Install the matching Android APK and tap **Start listening**.
+3. Run `AudioSink.Windows.exe` and allow the administrator prompt to manage outputs.
+4. Enter the phone IP/key from **Connection**, choose an optional name and **Pair phone**.
+5. Select **Audio Sink - <phone>** in Windows sound settings and play music.
 
-For an initial test without installing a driver, select **Mirror output** for
-your current Windows speaker device. This also leaves audio playing on that device.
+Close the window to keep streaming in the tray. Use **Quit and remove outputs**
+from the tray menu to stop. The v0.2 manual sender remains in Releases; its legacy
+VAC Lite workflow is in [setup](docs/setup.md). The v0.2 APK does not answer ASC1
+challenges; update it to the matching v0.3 APK before pairing.
 
-![Windows sender](docs/images/windows-sender.png)
+For desktop and Start menu shortcuts, run the bundle's `Install-Windows.ps1`.
+After a reboot, open **Audio Sink** again and start listening on the phone.
+Saved pairings reconnect while the app runs; automatic startup is not enabled.
+
+![Windows patchbay](docs/images/windows-patchbay.png)
 
 <img src="docs/images/android-receiver.png" alt="Audio Sink monitor with a live stereo test signal" width="360">
 
@@ -99,8 +104,8 @@ Wi-Fi/LAN only; no USB transport. A third-party virtual driver is acceptable onl
 with a free private-use option. The repository is under **jdt1**, explicitly requested
 by the owner rather than the organisation default in draft SOP-001.
 
-Next: verify the installed VAC Lite route, measure long-session clock drift and packet loss, improve
-pairing/discovery, add receiver feedback to Windows, and prepare stable signing/update
+Next: provide a clean-PC driver installer, measure long-session clock drift and packet loss,
+add discovery and richer receiver feedback, and prepare stable signing/update
 credentials. Current clock correction drops excess queued audio and re-buffers on
 underruns; it is not a smooth adaptive resampler.
 

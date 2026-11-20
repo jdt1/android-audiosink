@@ -14,6 +14,7 @@ Third-party components keep their own licences.
 | Microsoft.NET.Test.Sdk | 17.14.1 | MIT; test-only dependency |
 | JDT branding | `jdtengineering/jdt-branding`, `2e95eb0` | Owner-provided brand assets, copied unchanged; not an open-source grant |
 | Virtual Audio Cable Lite | Separate user installation | Proprietary; free only for private home use unrelated to income generation. Not redistributed here. |
+| Steam Streaming Speakers | Existing local driver, Valve Corporation | Proprietary, separately installed under vendor terms. No driver files or modified INF are redistributed. The patchbay creates separate device instances using the installed package. |
 
 VAC download and licence references: https://vac.muzychenko.net/en/download.htm.
 VB-CABLE, when already installed, is an optional compatible endpoint. It is separate

@@ -13,6 +13,13 @@ public sealed record AudioSource(string Id, string Name, bool Loopback)
 
 public sealed class AudioSender : IAsyncDisposable
 {
+    // NAudio's default loopback polls a 100 ms buffer every ~50 ms. Use Windows
+    // audio events so 5 ms network packets are not released in large polling bursts.
+    private sealed class EventLoopbackCapture(MMDevice device) : WasapiCapture(device,true,20)
+    {
+        protected override AudioClientStreamFlags GetAudioClientStreamFlags() =>
+            AudioClientStreamFlags.Loopback | base.GetAudioClientStreamFlags();
+    }
     private WasapiCapture? capture;
     private MMDevice? device;
     private UdpClient? udp;
@@ -44,14 +51,15 @@ public sealed class AudioSender : IAsyncDisposable
         }
         return result.OrderBy(x => x.Loopback).ThenByDescending(x => x.Name.Contains("Virtual Cable",StringComparison.OrdinalIgnoreCase) || x.Name.Contains("CABLE Output",StringComparison.OrdinalIgnoreCase)).ToList();
     }
-    public void Start(AudioSource source,string host,string key)
+    public void Start(AudioSource source,string host,string key,int port=40100)
     {
         if (!IPAddress.TryParse(host,out var ip) || ip.AddressFamily != AddressFamily.InterNetwork || ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.Broadcast) || ip.GetAddressBytes()[0] >= 224)
             throw new ArgumentException("Enter the phone's IPv4 address shown in Audio Sink.");
         codec = new PacketCodec(key);
-        udp = new UdpClient(AddressFamily.InterNetwork); udp.Client.SendBufferSize = 32768; udp.Connect(ip,40100);
+        if (port is < 1 or > 65535) throw new ArgumentException("Invalid audio port.");
+        udp = new UdpClient(AddressFamily.InterNetwork); udp.Client.SendBufferSize = 32768; udp.Connect(ip,port);
         using var enumerator = new MMDeviceEnumerator(); device = enumerator.GetDevice(source.Id);
-        capture = source.Loopback ? new WasapiLoopbackCapture(device) : new WasapiCapture(device,false,20);
+        capture = source.Loopback ? new EventLoopbackCapture(device) : new WasapiCapture(device,false,20);
         capture.WaveFormat = new WaveFormat(48000,16,2);
         capture.DataAvailable += OnData;
         capture.RecordingStopped += (_,args) => {
