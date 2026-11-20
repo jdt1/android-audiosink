@@ -1,5 +1,55 @@
 # Validation
 
+## Physical patchbay / 2026-11-20
+
+The matching v0.3 build was installed on the Samsung SM-A325F (Android 13/API 33),
+preserving its key and identity. Audio travelled from the real Windows per-phone
+endpoint over LAN/Wi-Fi. ADB controlled and sampled the phone; no audio tunnel was used.
+
+- Authenticated presence, wrong-key rejection, DPAPI pairing persistence and the
+  **Audio Sink - Galaxy A32** output passed. All three existing Windows render
+  default roles were preserved.
+- A continuous quiet synthetic tone ran with the phone screen off for 600 seconds.
+  The foreground service and playback wake lock stayed active. The receiver's
+  service counters were sampled without waking the phone every minute.
+- Final uninterrupted-stream counters: 122,844 received packets, zero output
+  underruns, zero authentication rejects, zero late packets, 82 missing packet
+  slots, 154 backlog trims and 26 rebuffer events. Missing/trimmed counts are packets
+  of 5 ms each; rebuffer duration is not measured.
+- The longest interval between accepted packets was 212 ms. The Windows sender
+  reported zero queue drops. Sender/receiver samples are not atomic.
+- Intentional silence/resume passed without increasing output underruns. Three
+  receiver stop/start cycles removed and recreated the output; explicit disconnect
+  removed it. Stop-to-removal measurements of 5.1–5.8 seconds include ADB UI lookup
+  and tap time, so they are not pure presence-timeout measurements.
+- 11 .NET and 17 Java tests passed, as did Android lint/build and Windows Release
+  builds. Installed APK and Windows bundle hashes were checked against local packages.
+- The installed self-contained Windows app restored its saved pairing. Two separate
+  shared-mode playback processes ran together through its output; the sampled phone
+  counters showed 2,326 received, zero rejected/lost/late/trimmed packets, zero
+  rebuffer events and zero output underruns. Both playback processes completed.
+- Force-terminating the actual installed manager triggered its production watchdog:
+  the output disappeared, both processes exited, and reopening the app restored the
+  saved pairing and output. Evidence: `_local/installed-runtime.log`.
+
+### Why playback buffering changed
+
+Earlier ten-minute trials exposed three and six output underruns. A 342 ms music
+buffer still recorded an underrun during a subsequent test. The final receiver keeps its output
+clock running with silence during network prebuffering, uses a 500 ms minimum
+normal-playback buffer, and retains a bounded 64-packet network queue to accommodate
+blocking AudioTrack write bursts. Windows loopback is event-driven, and gain is
+applied only when changed. These choices favor buffered music over low latency.
+
+Zero XRUN does **not** mean dropout-free audible content: missing packets are
+concealed with silence, rebuffering inserts silence, and trimming discards backlog.
+No listener assessed this run. Acoustic latency, hour-long listening, battery use,
+clean-PC driver installation and exhaustive ASIO/exclusive/protected-audio behavior
+remain unqualified. The source and delivered builds remain a prototype.
+
+Raw local evidence is ignored under `_local/physical-paced-final.log`; earlier
+trials are retained separately. Do not publish device dumps or pairing data.
+
 ## Windows patchbay / 2026-11-18
 
 Validated in an isolated Windows worktree and the `audiosink_windows` Android 14
@@ -31,9 +81,11 @@ AVD at `emulator-5582`. No physical phone was queried, changed or streamed to.
 - Windows UI rendered and inspected; pairing controls fit within the window.
 
 The clean-PC driver installer remains unfinished. No third-party driver is bundled.
-The new Windows patchbay needs the ASC1 Android extension, isolated for handoff
-to the agent working on the physical receiver. Existing v0.2 physical test evidence
-below applies to that earlier receiver, not this control extension.
+At the time of this emulator run, the ASC1 extension was awaiting physical integration.
+The 2026-11-20 results above supersede that handoff. The v0.2 physical evidence below
+applies to the earlier receiver and its smaller output buffer.
+
+## Original receiver / 2026-11-18
 
 Date: 2026-11-18. Prototype v0.2.0-alpha.1; this file records observed results, not acceptance claims.
 
