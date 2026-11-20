@@ -8,7 +8,9 @@ public final class PlaybackMonitor {
     private AudioTrack track;
     private long headBase, lastHead;
     private long lastProgress;
-    public volatile long packets, rejected, maxArrivalGapMs;
+    public volatile long packets, rejected, maxArrivalGapMs, reliableConnections;
+    public volatile double clockPpm;
+    public volatile String transport="waiting";
     public final JitterBuffer jitter;
     public PlaybackMonitor(JitterBuffer jitter) { this.jitter=jitter; }
     public synchronized void attach(AudioTrack value) { track=value; }

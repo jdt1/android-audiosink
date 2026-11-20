@@ -13,11 +13,13 @@ public sealed class MainForm : Form
     readonly Label meter=new(){Dock=DockStyle.Fill,Text="48 kHz / 16 bit / stereo\nEncrypted PCM over your local network",AutoSize=true};
     readonly Button pair=new(){Text="Pair phone",AutoSize=true};
     readonly System.Windows.Forms.Timer timer=new(){Interval=400};
-    readonly NotifyIcon tray=new(){Icon=SystemIcons.Application,Text="Audio Sink — phone outputs",Visible=true};
+    readonly Icon appIcon=AppIcons.Load("app.ico"),trayIcon=AppIcons.Load("tray.ico",SystemInformation.SmallIconSize);
+    readonly NotifyIcon tray=new(){Text="Audio Sink — phone outputs",Visible=true};
     bool exiting,disposed;
     static readonly Color Background=Color.FromArgb(24,29,27),Panel=Color.FromArgb(34,41,37),Ink=Color.FromArgb(211,218,202),Green=Color.FromArgb(147,185,134);
     public MainForm(bool loadSaved=true)
     {
+        Icon=appIcon;tray.Icon=trayIcon;
         Text="audio_sink / Windows patchbay";ClientSize=new(820,700);MinimumSize=new(720,640);Font=new("Consolas",10);BackColor=Background;ForeColor=Ink;
         var layout=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new(22),ColumnCount=1,RowCount=8};Controls.Add(layout);
         layout.RowStyles.Add(new(SizeType.Absolute,28));layout.RowStyles.Add(new(SizeType.Absolute,40));layout.RowStyles.Add(new(SizeType.Absolute,52));
@@ -39,7 +41,7 @@ public sealed class MainForm : Form
         Style(this);
         var menu=new ContextMenuStrip();menu.Items.Add("Open patchbay",null,(_,_)=>ShowWindow());menu.Items.Add("Quit and remove outputs",null,async(_,_)=>await Quit());tray.ContextMenuStrip=menu;tray.DoubleClick+=(_,_)=>ShowWindow();
         FormClosing+=(_,e)=>{if(!exiting){e.Cancel=true;Hide();tray.ShowBalloonTip(1800,"Audio Sink","Streaming continues. Use the tray menu to quit and remove outputs.",ToolTipIcon.Info);}};
-        FormClosed+=(_,_)=>{timer.Dispose();tray.Dispose();};
+        FormClosed+=(_,_)=>{timer.Dispose();tray.Dispose();appIcon.Dispose();trayIcon.Dispose();};
         timer.Tick+=(_,_)=>RefreshRows();timer.Start();
         try {if(loadSaved)pairings.AddRange(PairingStore.Load());foreach(var phone in pairings)Connect(phone);RefreshRows();}
         catch(Exception ex){status.Text="Could not load saved phones: "+ex.Message;pair.Enabled=false;}

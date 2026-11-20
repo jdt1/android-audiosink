@@ -54,7 +54,7 @@ try {
     ReceiverIdentity? phone=null;for(int i=0;i<6&&phone==null;i++){phone=await PhonePresence.Check("127.0.0.1",40103,key,CancellationToken.None);await Task.Delay(300);}
     Require(phone?.Ready==true,"real Android emulator authenticated and audio-ready");
     Require(await PhonePresence.Check("127.0.0.1",40103,new string('0',32),CancellationToken.None)==null,"wrong pairing key receives no authenticated reply");
-    var pairing=Pairing.Create(phone!,"Emulator","127.0.0.1",40103,key);Require(pairing.Key==key&&!System.Text.Json.JsonSerializer.Serialize(pairing).Contains(key),"pairing key protected with Windows DPAPI and excluded from JSON");
+    var pairing=Pairing.Create(phone!,"Emulator","127.0.0.1",40103,key) with {Reliable=false};Require(pairing.Key==key&&!System.Text.Json.JsonSerializer.Serialize(pairing).Contains(key),"pairing key protected with Windows DPAPI and excluded from JSON");
     await using(var session=new PhoneSession(pairing)) {
         session.Start();await Until(()=>session.Connected,25,"session failed: "+session.Status);string first=session.OutputId!;Log("STREAMING "+first);
         using(var e=new MMDeviceEnumerator())using(var device=e.GetDevice(first))using(var output=new WasapiOut(device,AudioClientShareMode.Shared,true,40)) {

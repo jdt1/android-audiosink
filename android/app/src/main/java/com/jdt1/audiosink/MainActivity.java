@@ -20,7 +20,7 @@ public class MainActivity extends Activity {
     private Button start;
     private final Button[] buffers=new Button[3];
     private MonitorView monitorView;
-    private int target=16, refreshCount;
+    private int target=80, refreshCount;
     private long lastDraw;
     private String lastState="";
     private int lastTarget=-1;
@@ -54,7 +54,7 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
         getWindow().setStatusBarColor(MonitorView.BG); getWindow().setNavigationBarColor(MonitorView.BG);
-        target=getPreferences(MODE_PRIVATE).getInt("buffer",16);
+        target=getPreferences(MODE_PRIVATE).getInt("music-buffer",80);
         if(ReceiverService.running && ReceiverService.monitor!=null) {
             ReceiverService.monitor.sample(snapshot); target=snapshot.targetMs/5;
         }
@@ -87,8 +87,8 @@ public class MainActivity extends Activity {
         add(controls,label("NETWORK TARGET / STOP TO CHANGE",9,MonitorView.MUTED),24,4);
         LinearLayout presets=row(); controls.addView(presets);
         for(int i=0;i<3;i++) {
-            final int packets=new int[]{8,16,24}[i];
-            buffers[i]=button((packets*5)+" ms",v->{target=packets; getPreferences(MODE_PRIVATE).edit().putInt("buffer",target).apply(); refreshLabels();});
+            final int packets=new int[]{40,80,160}[i];
+            buffers[i]=button((packets*5)+" ms",v->{target=packets; getPreferences(MODE_PRIVATE).edit().putInt("music-buffer",target).apply(); refreshLabels();});
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(38),1); if(i>0) lp.leftMargin=dp(8); presets.addView(buffers[i],lp);
         }
         start=button("Start listening",v->{
@@ -112,7 +112,7 @@ public class MainActivity extends Activity {
         start.setText(running?"Stop listening":"Start listening"); start.setTextColor(running?MonitorView.INK:MonitorView.BG);
         start.setBackground(background(running?0xff364332:MonitorView.CYAN,12));
         for(int i=0;i<3;i++) {
-            boolean selected=target==new int[]{8,16,24}[i]; buffers[i].setEnabled(!running);
+            boolean selected=target==new int[]{40,80,160}[i]; buffers[i].setEnabled(!running);
             buffers[i].setTextColor(selected?MonitorView.CYAN:MonitorView.MUTED); buffers[i].setBackground(background(selected?0xff394a32:0xff252e23,8));
         }
         lastState=state; lastTarget=target;
@@ -125,7 +125,7 @@ public class MainActivity extends Activity {
         if(now-rateTime>=1000) {
             packetsPerSecond=running?(snapshot.packets-ratePackets)*1000.0/(now-rateTime):0;
             ratePackets=snapshot.packets; rateTime=now;
-            String metrics=String.format(Locale.US,"RX %,d  REJECT %,d  REBUF %,d\n%3.0f pkt/s  %4.2f Mbit/s UDP\nTARGET %d ms  OUT CAP %d ms",snapshot.packets,snapshot.rejected,snapshot.rebuffers,packetsPerSecond,packetsPerSecond*PacketCodec.PACKET_BYTES*8/1000000,target*5,snapshot.capacityMs);
+            String metrics=String.format(Locale.US,"RX %,d  REJECT %,d  REBUF %,d\n%3.0f pkt/s  %4.2f Mbit/s %s\nTARGET %d ms  CLOCK %+.0f ppm",snapshot.packets,snapshot.rejected,snapshot.rebuffers,packetsPerSecond,packetsPerSecond*PacketCodec.PACKET_BYTES*8/1000000,current==null?"waiting":current.transport,target*5,current==null?0:current.clockPpm);
             if(!metrics.contentEquals(diagnostics.getText())) diagnostics.setText(metrics);
         }
         String details="XRUN "+snapshot.underruns+"   LOST "+snapshot.lost+"   LATE "+snapshot.late+"   TRIM "+snapshot.trimmed+"\n"+ReceiverService.status;
@@ -133,7 +133,7 @@ public class MainActivity extends Activity {
     }
     private void connectionDialog() {
         LinearLayout panel=column(); panel.setPadding(dp(24),dp(12),dp(24),dp(12));
-        TextView address=label(addresses()+"\nUDP 40100 · Same LAN as your PC",14,MonitorView.INK); panel.addView(address);
+        TextView address=label(addresses()+"\nTCP/UDP 40100 · Same LAN as your PC",14,MonitorView.INK); panel.addView(address);
         add(panel,label("Enter this address and pairing key in the Windows sender. The key is hidden from the monitor.",13,MonitorView.MUTED),-2,14);
         TextView key=label("•••• •••• •••• ••••",14,MonitorView.CYAN); key.setTypeface(Typeface.MONOSPACE); key.setTextIsSelectable(true); add(panel,key,-2,14);
         add(panel,button("Reveal pairing key",v->key.setText(pairingKey(this))),44,8);

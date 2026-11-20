@@ -9,6 +9,7 @@ namespace AudioSink;
 
 public sealed record Pairing(Guid Id,string Name,string Address,int Port,string ProtectedKey)
 {
+    public bool Reliable {get;init;}=true;
     [JsonIgnore] public string Key => Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(ProtectedKey),null,DataProtectionScope.CurrentUser));
     public static Pairing Create(ReceiverIdentity phone,string name,string address,int port,string key) => new(phone.Id,name,address,port,
         Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(key),null,DataProtectionScope.CurrentUser)));
@@ -51,7 +52,7 @@ public sealed class PhoneSession : IAsyncDisposable
     public Pairing Pairing {get;}
     public string Status {get;private set;}="Connecting";
     public string? OutputId => endpoint?.Id;
-    public bool Connected => endpoint!=null && sender!=null;
+    public bool Connected => endpoint!=null && sender?.Ready==true;
     public string Statistics => sender?.Status ?? "No active output";
     readonly CancellationTokenSource cancel=new();
     Task? worker;
@@ -74,16 +75,19 @@ public sealed class PhoneSession : IAsyncDisposable
                         await RemoveOutput();Status=phone.Id!=Pairing.Id?"Identity changed — pair again":"Receiver is not ready";misses=0;
                     } else {
                         misses=0;
-                        if(sender?.Error!=null) await RemoveOutput();
+                        if(sender?.Error is {} audioError) {
+                            await RemoveOutput(); Status=audioError;
+                            await Task.Delay(4000,cancel.Token); continue;
+                        }
                         if(endpoint==null) {
                             Status="Creating Windows output";
                             endpoint=await PhoneEndpoint.Create(Pairing.Id,Pairing.Name,cancel.Token);
                             // Creating a Windows device can take seconds. Confirm presence again before streaming.
                             var confirmed=await PhonePresence.Check(Pairing.Address,Pairing.Port,key,cancel.Token);
                             if(confirmed?.Id!=Pairing.Id || !confirmed.Ready) {await RemoveOutput();Status="Receiver disconnected";continue;}
-                            sender=new AudioSender(); sender.Start(new(endpoint.Id,endpoint.Name,true),Pairing.Address,key,Pairing.Port);
+                            sender=new AudioSender(); sender.Start(new(endpoint.Id,endpoint.Name,true),Pairing.Address,key,Pairing.Port,Pairing.Reliable,Pairing.Id);
                         }
-                        Status="Connected — select Audio Sink - "+Pairing.Name;
+                        Status=sender?.Ready==true ? "Connected — select Audio Sink - "+Pairing.Name : "Authenticating audio stream";
                     }
                 } catch(OperationCanceledException) when(cancel.IsCancellationRequested) {break;}
                   catch(Exception ex) {await RemoveOutput();Status=ex.Message;await Task.Delay(4000,cancel.Token);}

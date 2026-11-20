@@ -56,7 +56,7 @@ class Smoke
             string match = args.Length > 1 ? args[1] : "Steam Streaming Speakers";
             var source = AudioSender.Sources().First(s => s.Loopback && s.Name.Contains(match,StringComparison.OrdinalIgnoreCase));
             using var sink = new UdpClient(new IPEndPoint(IPAddress.Loopback,40100));
-            await using var sender = new AudioSender(); sender.Start(source,"127.0.0.1",TestKey);
+            await using var sender = new AudioSender(); sender.Start(source,"127.0.0.1",TestKey,reliable:false);
             using var enumerator = new MMDeviceEnumerator(); using var device=enumerator.GetDevice(source.Id);
             using var output = new WasapiOut(device,AudioClientShareMode.Shared,false,40);
             var signal=new SignalGenerator(48000,2) { Gain=0.03, Frequency=440, Type=SignalGeneratorType.Sin };

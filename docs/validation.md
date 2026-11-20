@@ -1,5 +1,55 @@
 # Validation
 
+## Reliable music transport / 2026-11-20
+
+v0.4 replaces the normal Windows UDP sender with authenticated encrypted TCP,
+bounded backpressure and gradual stereo clock correction. Legacy UDP remains for
+the original smoke/emulator tools. Both apps must be updated together.
+
+- 15 .NET and 26 Java tests passed. Coverage includes independent shared mutual-auth
+  fixtures, stale-proof/identity rejection, fragmented/coalesced/truncated records,
+  authenticated keep-alives, idle-owner expiry, bounded queue backpressure,
+  interruption, and a 200 ms retransmission pause/burst.
+- Deterministic 180-second simulations at both +1000 and -1000 ppm source-clock
+  mismatch converged without loss, trimming or rebuffering. Stereo alignment and
+  sample continuity across packet boundaries were checked. This is simulated
+  clock mismatch, separate from physical-device evidence.
+- Android APK assembly/lint and Windows Release/self-contained builds passed.
+- The final physical 600-second screen-off run on the same A32 passed with 122,890
+  received packets, zero rejected/lost/late/trimmed packets, zero rebuffer events
+  and zero output underruns. One TCP connection remained active. Maximum observed
+  arrival gap was 222 ms; the sender reported zero queue drops. The selected
+  network target was 400 ms and output capacity 500 ms. An earlier 180-second
+  physical run also passed. Sender/receiver samples are not atomic.
+- Intentional silence/resume and three receiver stop/start cycles passed; each
+  stopped receiver lost its Windows output and automatically recreated it after
+  restart. Explicit disconnect removed the output. All three Windows render
+  default roles were preserved, and saved pairing/DPAPI checks passed.
+- The installed APK hash matched the local packaged v0.4 APK exactly. Installed
+  Windows executable/library hashes matched the checked self-contained bundle.
+  Two independent shared-mode playback clients produced 2,300 accepted packets at
+  the sampled point with zero rejects/loss/late/trims/rebuffers/underruns and one
+  TCP connection. Both processes exited with code 0. Twelve seconds of intentional
+  silence preserved the same authenticated TCP connection, then playback resumed
+  with no rejects/loss/trims/underruns. REBUF increased once during intentional
+  silence, as expected. Force-terminating the installed manager removed its output
+  through the watchdog; restarting restored the saved phone and output.
+
+The initial installed-app helpers had single-item device-count and process-exit
+collection failures; these were helper failures, not missing audio/output. The
+corrected helper uses explicit arrays, retains process handles before waiting for
+exit, and starts with fresh receiver counters. Its successful run is recorded
+separately from the earlier failed helper logs.
+
+Evidence is local and ignored: `_local/physical-reliable-first.log`,
+`_local/physical-reliable-final.log`, `_local/installed-reliable.log` and unit-test
+reports. No listener assessed the new stream and acoustic delay was not measured.
+The previous UDP run below is retained as the regression baseline.
+The physical run used the v0.4 audio implementation before release packaging.
+Subsequent release work adds app/tray/launcher artwork and public-facing repository
+documentation; these do not change the tested audio transport or clock controller.
+The release ZIP records its exact clean source commit in `BUILD-INFO.txt`.
+
 ## Physical patchbay / 2026-11-20
 
 The matching v0.3 build was installed on the Samsung SM-A325F (Android 13/API 33),

@@ -8,8 +8,8 @@ Multiple phones get separate outputs and independent audio streams.
 
 1. Extract the Windows bundle and run `AudioSink.Windows.exe`. Allow the Windows
    administrator prompt: creating and removing audio devices requires elevation.
-2. Install an Android build containing the `ASC1` control extension, open it and
-   tap **Start listening**. The original v0.2 APK does not support this extension.
+2. Install the matching v0.4 Android build, open it and tap **Start listening**.
+   The v0.3 APK supports presence but cannot receive the new reliable TCP stream.
 3. In **Connection**, copy its IPv4 address and pairing key to Windows. Choose an
    optional output name, then **Pair phone**. Pairing requires an authenticated reply.
 4. Select **Audio Sink - <name>** in Windows sound settings, or in a specific app.
@@ -23,6 +23,14 @@ an IP or key, pair the same phone again. A DHCP reservation avoids changing IPs.
 Pairing keys are encrypted with Windows DPAPI for the current account. No live keys
 are written to logs. The device identity is pinned, so a different receiver at the
 same IP is not silently accepted.
+
+For music, begin with the Android **400 ms** network preset. Stop listening to
+change it to 200 or 800 ms. Android also maintains a separate output buffer of at
+least 500 ms; these are reserve sizes, not measured acoustic latency. v0.4 transports
+audio reliably over TCP and gradually matches the playback clocks. Long network
+outages can still empty the reserve. The monitor shows the transport and current
+clock correction in ppm; LOST/TRIM/REBUF should stay at zero during uninterrupted
+TCP playback. Intentional stops and silence can legitimately increment REBUF.
 
 ### Install on this PC and restart after a reboot
 
@@ -96,7 +104,8 @@ default to a phone or automatically switch applications between phones.
 
 The endpoint rename uses Windows' internal `IPolicyConfig` interface, tested on
 this Windows 11 installation; it is not a Microsoft compatibility guarantee.
-Audio stays AS01 PCM/AES-GCM. Presence does not measure audio delivery, round-trip
+Audio stays AS01 PCM/AES-GCM, carried over authenticated TCP for v0.4 music.
+Allow both TCP and UDP 40100 on the trusted LAN. Presence does not measure audio delivery, round-trip
 audio latency or listening quality. Emulator results do not establish physical Wi-Fi quality.
 
 ## Isolated runtime tests

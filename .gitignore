@@ -10,4 +10,16 @@ _local/
 *.user
 *.keystore
 *.jks
+*.pfx
+*.p12
+*.pem
+*.key
+.env
+.env.*
+phones.json
+*.apk
+*.aab
+*.zip
+*.exe
+*.msi
 .DS_Store

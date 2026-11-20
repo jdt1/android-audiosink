@@ -16,7 +16,13 @@ public class ReceiverService extends Service {
     private volatile boolean stopping;
     private volatile boolean audioReady;
     private DatagramSocket socket;
-    private Thread receiver, player;
+    private ReliableReceiver reliableReceiver;
+    private volatile boolean reliableActive;
+    private final Object streamLock=new Object();
+    private long lastArrival;
+    private java.util.UUID identity;
+    private String pairingKey;
+    private Thread receiver, reliableThread, player;
     private JitterBuffer jitter;
     private PowerManager.WakeLock wakeLock;
     private WifiManager.WifiLock wifiLock;
@@ -32,11 +38,16 @@ public class ReceiverService extends Service {
         PendingIntent open = PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop = PendingIntent.getService(this,1,new Intent(this,ReceiverService.class).setAction("stop"),PendingIntent.FLAG_IMMUTABLE);
         startForeground(1,new Notification.Builder(this,"audio").setContentTitle("Audio Sink")
-            .setContentText("Listening for paired Windows audio").setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentText("Listening for paired Windows audio").setSmallIcon(com.jdt1.audiosink.R.drawable.ic_audio_notification)
             .setContentIntent(open).addAction(new Notification.Action.Builder(null,"Stop",stop).build()).setOngoing(true).build());
         stopping = false; running = true; status = "Starting receiver";
-        jitter = new JitterBuffer(intent == null ? 16 : intent.getIntExtra("buffer",16));
+        jitter = new JitterBuffer(intent == null ? 80 : intent.getIntExtra("buffer",80));
         telemetry = new PlaybackMonitor(jitter); monitor=telemetry;
+        pairingKey=MainActivity.pairingKey(this);
+        var prefs=getSharedPreferences("pairing",MODE_PRIVATE);
+        String deviceId=prefs.getString("device-id",null);
+        if(deviceId==null) {deviceId=java.util.UUID.randomUUID().toString(); prefs.edit().putString("device-id",deviceId).apply();}
+        identity=java.util.UUID.fromString(deviceId);
         AudioAttributes attrs = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build();
         audioManager = getSystemService(AudioManager.class);
         focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(attrs)
@@ -50,6 +61,7 @@ public class ReceiverService extends Service {
         WifiManager wifi = (WifiManager)getApplicationContext().getSystemService(WIFI_SERVICE);
         if (wifi != null) { wifiLock = wifi.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF,"audiosink:wifi"); wifiLock.acquire(); }
         receiver = new Thread(this::receive,"audio-network"); receiver.start();
+        reliableThread = new Thread(this::receiveReliable,"audio-reliable-network"); reliableThread.start();
         player = new Thread(() -> play(attrs),"audio-playback"); player.start();
         return START_NOT_STICKY;
     }
@@ -60,19 +72,15 @@ public class ReceiverService extends Service {
             socket = udp;
             if (stopping) return;
             udp.setSoTimeout(500); udp.setReceiveBufferSize(PacketCodec.PACKET_BYTES * 64);
-            PacketCodec codec = new PacketCodec(MainActivity.pairingKey(this));
-            ControlCodec control = new ControlCodec(MainActivity.pairingKey(this));
-            var prefs = getSharedPreferences("pairing",MODE_PRIVATE);
-            String deviceId = prefs.getString("device-id",null);
-            if (deviceId == null) { deviceId=java.util.UUID.randomUUID().toString(); prefs.edit().putString("device-id",deviceId).apply(); }
-            java.util.UUID identity = java.util.UUID.fromString(deviceId);
+            PacketCodec codec = new PacketCodec(pairingKey);
+            ControlCodec control = new ControlCodec(pairingKey);
             byte[] data = new byte[2048];
-            status = "Listening on UDP 40100";
+            status = "Listening on TCP/UDP 40100";
             while (!stopping) {
                 DatagramPacket packet = new DatagramPacket(data,data.length);
                 try { udp.receive(packet); }
                 catch (SocketTimeoutException e) {
-                    if (SystemClock.elapsedRealtime()-lastReceived > 2000) status="Waiting for Windows audio";
+                    if (!reliableActive && SystemClock.elapsedRealtime()-lastReceived > 2000) status="Waiting for Windows audio";
                     stats = "Packets: " + received + " | rejected: " + rejected + "\n" + jitter.statistics();
                     continue;
                 }
@@ -85,22 +93,45 @@ public class ReceiverService extends Service {
                     }
                     continue;
                 }
+                if(reliableActive) continue;
                 try { frame = codec.decode(data,packet.getLength()); }
                 catch (Exception invalid) { telemetry.rejected=++rejected; continue; }
+                synchronized(streamLock) {
+                if(reliableActive) continue;
                 long now = SystemClock.elapsedRealtime();
                 if (peer == null || (frame.session() != activeSession && now-lastReceived > 2000)) {
                     peer = packet.getSocketAddress(); activeSession = frame.session(); lastReceived=0; jitter.reset();
                 }
                 if (!peer.equals(packet.getSocketAddress()) || activeSession != frame.session()) { telemetry.rejected=++rejected; continue; }
-                if (lastReceived!=0) telemetry.maxArrivalGapMs=Math.max(telemetry.maxArrivalGapMs,now-lastReceived);
                 lastReceived = now; jitter.offer(frame.sequence(),frame.pcm()); received++;
-                telemetry.packets=received;
+                accepted("UDP");
                 if (received % 100 == 0) {
                     status = "Receiving from " + packet.getAddress().getHostAddress();
                     stats = "Packets: " + received + " | rejected: " + rejected + "\n" + jitter.statistics();
                 }
+                }
             }
         } catch (Exception e) { if (!stopping) fail("Network",e); }
+    }
+    private synchronized void accepted(String transport) {
+        long now=SystemClock.elapsedRealtime();
+        if(lastArrival!=0) telemetry.maxArrivalGapMs=Math.max(telemetry.maxArrivalGapMs,now-lastArrival);
+        lastArrival=now; telemetry.packets++; telemetry.transport=transport;
+    }
+    private void receiveReliable() {
+        try(ReliableReceiver server=new ReliableReceiver(40100)) {
+            reliableReceiver=server;
+            if(stopping) return;
+            server.run(pairingKey,identity,Build.MANUFACTURER+" "+Build.MODEL,
+                ()->audioReady && !stopping,new ReliableReceiver.Sink() {
+                    public void begin() {synchronized(streamLock) {reliableActive=true; jitter.reset(); lastArrival=0; telemetry.reliableConnections++;}}
+                    public void frame(PacketCodec.Frame frame) throws Exception {
+                        jitter.offerReliable(frame.sequence(),frame.pcm()); accepted("TCP");
+                        status="Receiving reliable music";
+                    }
+                    public void end() {synchronized(streamLock) {reliableActive=false;}}
+                });
+        } catch(Exception e) {if(!stopping) fail("Reliable network",e);}
     }
     private void play(AudioAttributes attrs) {
         android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO);
@@ -119,13 +150,13 @@ public class ReceiverService extends Service {
             // Leave room for one complete packet so a blocking prefill write cannot
             // wait for playback that has not started yet. Music favors reserve over latency.
             int startFrames = Math.max(240,track.getBufferSizeInFrames()-240);
-            byte[] silence=new byte[PacketCodec.PCM_BYTES];
+            ClockedPcm clock=new ClockedPcm(jitter);
             float appliedVolume=Float.NaN;
             while (!stopping) {
                 // Never let a network wait drain AudioTrack. Idle/prebuffer silence
                 // keeps write() paced by the hardware clock and preserves the network reserve.
-                byte[] pcm = jitter.poll();
-                if (pcm==null) pcm=silence;
+                byte[] pcm = clock.render();
+                telemetry.clockPpm=(clock.ratio()-1)*1000000;
                 float requestedVolume=volume;
                 if (requestedVolume!=appliedVolume) { track.setVolume(requestedVolume); appliedVolume=requestedVolume; }
                 int offset = 0;
@@ -147,7 +178,9 @@ public class ReceiverService extends Service {
     @Override public void onDestroy() {
         stopping = true;
         if (socket != null) socket.close();
+        if (reliableReceiver != null) reliableReceiver.close();
         if (receiver != null) receiver.interrupt();
+        if (reliableThread != null) reliableThread.interrupt();
         if (player != null) player.interrupt();
         if (focus != null && audioManager != null) audioManager.abandonAudioFocusRequest(focus);
         if (wifiLock != null && wifiLock.isHeld()) wifiLock.release();
@@ -165,6 +198,7 @@ public class ReceiverService extends Service {
             +" packets="+snapshot.packets+" rejected="+snapshot.rejected+" underruns="+snapshot.underruns
             +" lost="+snapshot.lost+" late="+snapshot.late+" trimmed="+snapshot.trimmed+" rebuffers="+snapshot.rebuffers
             +" networkMs="+snapshot.networkMs+" outputMs="+snapshot.outputMs+" capacityMs="+snapshot.capacityMs
-            +" maxArrivalGapMs="+current.maxArrivalGapMs);
+            +" maxArrivalGapMs="+current.maxArrivalGapMs+" transport="+current.transport
+            +" clockPpm="+Math.round(current.clockPpm)+" connections="+current.reliableConnections);
     }
 }
