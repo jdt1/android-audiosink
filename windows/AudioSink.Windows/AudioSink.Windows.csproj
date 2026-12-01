@@ -6,7 +6,7 @@
     <ApplicationIcon>../../assets/app/audio-sink.ico</ApplicationIcon>
     <Version>0.4.0-alpha.1</Version>
   </PropertyGroup>
-  <ItemGroup><ProjectReference Include="../AudioSink.Core/AudioSink.Core.csproj" /><PackageReference Include="NAudio" Version="2.2.1" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="../AudioSink.Core/AudioSink.Core.csproj" /><PackageReference Include="NAudio" Version="3.3.0" /></ItemGroup>
   <ItemGroup><InternalsVisibleTo Include="AudioSink.IntegrationTests" /></ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="../../assets/app/audio-sink.ico" LogicalName="AudioSink.app.ico" />
